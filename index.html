@@ -1,1623 +1,914 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#1F4E78" />
-<title>Cast Iron — Data Collection Sheet</title>
-<style>
-  :root{
-    --header-bg:#1F4E78; --header-fg:#fff; --border:#b7b7b7;
-    --bg:#f4f6f9; --panel:#fff; --calc:#e8f1fa; --accent:#1F4E78;
-  }
-  *{box-sizing:border-box;-webkit-tap-highlight-color:rgba(31,78,120,.15);}
-  html{-webkit-text-size-adjust:100%;}
-  body{
-    margin:0; font-family:"Segoe UI",Roboto,Arial,sans-serif;
-    background:var(--bg); color:#1c1c1c; font-size:13px; overflow-x:hidden;
-  }
-  header.app-header{background:var(--header-bg);color:#fff;padding:16px 20px;}
-  header.app-header h1{margin:0;font-size:18px;font-weight:600;}
-  header.app-header p{margin:4px 0 0;font-size:12px;opacity:.85;}
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#05060f" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Veil — Anonymous Chat</title>
+  <meta name="description" content="Anonymous, ephemeral chat. No sign-up, no names, no history." />
 
-  .toolbar{
-    position:sticky; top:0; z-index:30;
-    display:flex; flex-wrap:wrap; align-items:center; gap:8px;
-    padding:8px 20px; background:#fff; border-bottom:1px solid var(--border);
-  }
-  .tabs{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0;}
-  .tab-btn{
-    border:1px solid var(--border); background:#f7f9fc; color:#333;
-    padding:7px 12px; border-radius:4px; cursor:pointer;
-    font:inherit; font-weight:600; white-space:nowrap; transition:background .15s ease;
-  }
-  .tab-btn:hover{background:#e9eff6;}
-  .tab-btn:active{background:#dde6ee;}
-  .tab-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;}
-  .toolbar-actions{display:flex;gap:8px;flex-wrap:wrap;}
-  .action-btn{
-    border:1px solid var(--accent); background:#fff; color:var(--accent);
-    padding:7px 12px; border-radius:4px; cursor:pointer;
-    font:inherit; font-weight:600; white-space:nowrap; transition:background .15s ease;
-  }
-  .action-btn:hover{background:#e9eff6;}
-  .action-btn:active{background:#dbe6f2;}
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            ink: { 950: '#05060f', 900: '#0a0c1b', 800: '#111428', 700: '#1a1e3a', 600: '#252a4d' },
+            accent: { DEFAULT: '#7c5cff', soft: '#9d86ff', cyan: '#22d3ee' },
+          },
+          keyframes: {
+            fadeIn: { '0%': { opacity: 0, transform: 'translateY(6px)' }, '100%': { opacity: 1, transform: 'translateY(0)' } },
+            blip:   { '0%,100%': { opacity: 0.25 }, '50%': { opacity: 1 } },
+          },
+          animation: {
+            'fade-in': 'fadeIn .2s ease-out both',
+            blip: 'blip 1.2s ease-in-out infinite',
+          },
+        },
+      },
+    };
+  </script>
 
-  main{padding:16px 20px 40px;}
-  .panel{display:none;}
-  .panel.active{display:block;}
-  .panel h2{margin:0 0 10px;font-size:15px;font-weight:600;color:var(--accent);}
-  .hint{margin:0 0 10px;font-size:12px;color:#555;line-height:1.5;}
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
 
-  .table-wrap{
-    overflow:auto; max-height:calc(100vh - 230px);
-    background:var(--panel); border:1px solid var(--border);
-    border-radius:6px; -webkit-overflow-scrolling:touch;
-  }
-  table{border-collapse:collapse;width:100%;min-width:max-content;}
-  th,td{border:1px solid var(--border);padding:0;vertical-align:top;}
-  thead th{
-    position:sticky; top:0; z-index:10;
-    background:var(--header-bg); color:var(--header-fg);
-    font-weight:600; font-size:12px; padding:8px 6px;
-    text-align:center; min-width:100px; line-height:1.25;
-  }
-  tbody td{padding:1px;}
-  tbody td.rowhead{
-    position:sticky; left:0; z-index:5;
-    background:#eef3f8; font-weight:700; padding:6px 8px;
-    white-space:nowrap; color:var(--accent);
-  }
-
-  /* --- Incremental number badge inside rowhead --- */
-  .rowhead-inner{
-    display:flex; align-items:center; gap:6px;
-  }
-  .rowhead-inner .rownum{
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    min-width:22px;
-    height:22px;
-    padding:0 6px;
-    background:#dbe4ec;
-    color:#1F4E78;
-    font-size:10.5px;
-    font-weight:700;
-    border-radius:11px;
-    flex-shrink:0;
-    line-height:1;
-    letter-spacing:.2px;
-  }
-  .rowhead-inner input{
-    flex:1;
-    min-width:0;
-    width:auto;
-  }
-
-  input,select,textarea{
-    width:100%; border:0; background:transparent; padding:6px;
-    font:inherit; color:inherit; outline:none; border-radius:0; resize:vertical;
-  }
-  input:focus,select:focus,textarea:focus{
-    background:#fff9dd; box-shadow:inset 0 0 0 2px #f0c040;
-  }
-  input[readonly],select[readonly]{
-    background:var(--calc); font-weight:700; color:#123;
-  }
-  td.num input{text-align:center;}
-  tbody tr:nth-child(even) td{background:#fafcfe;}
-  tbody tr:nth-child(even) td.rowhead{background:#e6eef7;}
-  tbody tr:nth-child(even) input[readonly]{background:#e2edf9;}
-
-  #tbl-instructions td{padding:8px 10px;vertical-align:top;font-size:12px;line-height:1.55;}
-  #tbl-instructions td:first-child{font-weight:700;width:200px;background:#eef3f8;color:var(--accent);}
-  #tbl-instructions thead th{min-width:0;}
-
-  .chart-grid{
-    display:grid; grid-template-columns:repeat(auto-fit,minmax(430px,1fr)); gap:14px;
-  }
-  .chart-card{
-    background:#fff; border:1px solid var(--border); border-radius:6px;
-    padding:10px 12px 12px; box-shadow:0 1px 2px rgba(0,0,0,.04);
-  }
-  .chart-card h3{margin:0 0 6px;font-size:13px;font-weight:600;color:var(--accent);}
-  canvas.chart{width:100%;height:300px;display:block;}
-  .chart-card .cap{margin:8px 0 0;font-size:11px;color:#667;line-height:1.45;}
-
-  .formula-grid{
-    display:grid; grid-template-columns:repeat(auto-fit,minmax(430px,1fr)); gap:14px;
-  }
-  .formula-card{
-    background:#fff; border:1px solid var(--border); border-radius:6px;
-    padding:14px 16px; box-shadow:0 1px 2px rgba(0,0,0,.04);
-  }
-  .formula-card h3{
-    margin:0 0 12px; font-size:13.5px; font-weight:700; color:var(--accent);
-    padding-bottom:7px; border-bottom:2px solid #e5ecf3;
-    display:flex; align-items:center; flex-wrap:wrap; gap:8px;
-  }
-  .formula-card h3 .badge{
-    font-size:10px; font-weight:700; letter-spacing:.5px; text-transform:uppercase;
-    background:var(--calc); color:var(--accent); padding:2px 8px;
-    border-radius:9px; border:1px solid #c6dcf0;
-  }
-  .formula-item{margin-bottom:16px;}
-  .formula-item:last-child{margin-bottom:0;}
-  .formula-name{
-    font-weight:700; font-size:12.5px; color:#2b3a4a; margin-bottom:5px;
-    display:flex; align-items:center; flex-wrap:wrap; gap:6px;
-  }
-  .formula-name .tag{
-    font-size:9.5px; font-weight:700; letter-spacing:.4px; text-transform:uppercase;
-    color:#fff; background:var(--accent); padding:1px 7px; border-radius:8px;
-  }
-  .formula-name .tag.green{background:#2E9E5B;}
-  .formula-name .tag.red{background:#D9534F;}
-  .formula-name .tag.amber{background:#E8A33D;}
-  .formula-eq{
-    font-family:"Cambria Math","Latin Modern Math","Times New Roman",serif;
-    font-size:15px; line-height:1.9; background:var(--calc);
-    border-left:4px solid var(--accent); padding:9px 14px;
-    border-radius:4px; color:#102a44; overflow-x:auto; white-space:nowrap;
-    -webkit-overflow-scrolling:touch;
-  }
-  .formula-eq .frac{display:inline-block;vertical-align:middle;text-align:center;margin:0 4px;font-size:0.94em;}
-  .formula-eq .frac > .num{display:block;border-bottom:1.6px solid #102a44;padding:0 6px 2px;}
-  .formula-eq .frac > .den{display:block;padding:2px 6px 0;}
-  .formula-eq sub,.formula-eq sup{font-size:0.7em;}
-  .formula-eq .op{padding:0 2px;}
-  .formula-desc{font-size:11.5px;color:#556;margin-top:6px;line-height:1.55;}
-  .formula-desc code{
-    background:#eef3f8; padding:1px 6px; border-radius:3px;
-    font-family:"Consolas","Monaco","Courier New",monospace;
-    font-size:11px; color:#1F4E78;
-  }
-
-  @media print{
-    body{background:#fff;font-size:11px;}
-    .toolbar{display:none !important;}
-    main{padding:0;}
-    .panel{display:block !important;page-break-after:always;}
-    .panel:last-child{page-break-after:auto;}
-    .table-wrap{max-height:none;overflow:visible;border:1px solid #999;}
-    thead th{position:static;background:#1F4E78 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
-    tbody td.rowhead{position:static;}
-    input,select{background:transparent !important;}
-    header.app-header{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
-    .rowhead-inner .rownum{background:#dbe4ec !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
-    .chart-grid{grid-template-columns:1fr 1fr;gap:10px;}
-    canvas.chart{height:250px;}
-    .chart-card{page-break-inside:avoid;border:1px solid #999;}
-    .formula-grid{grid-template-columns:1fr 1fr;gap:10px;}
-    .formula-card{page-break-inside:avoid;border:1px solid #999;}
-    .formula-eq{background:#eef3f8 !important;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
-  }
-
-  @media (max-width:900px){
-    header.app-header{padding:12px 14px;}
-    header.app-header h1{font-size:16px;}
-    header.app-header p{font-size:11px;}
-    .toolbar{padding:6px 10px;gap:6px;}
-    .tabs{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:2px;}
-    .tabs::-webkit-scrollbar{display:none;}
-    .tab-btn{flex:0 0 auto;font-size:12px;padding:8px 12px;}
-    .toolbar-actions{width:100%;justify-content:flex-end;margin-top:2px;}
-    .action-btn{font-size:12px;padding:8px 12px;}
-    main{padding:12px 12px 32px;}
-    .panel h2{font-size:14px;}
-    .hint{font-size:11.5px;}
-    .table-wrap{max-height:calc(100vh - 240px);border-radius:5px;}
-    thead th{font-size:11px;padding:6px 4px;min-width:88px;}
-    tbody td.rowhead{padding:7px 9px;font-size:12px;}
-    input,select,textarea{font-size:16px;padding:8px 6px;min-height:36px;}
-    .rowhead-inner{gap:5px;}
-    .rowhead-inner .rownum{min-width:20px;height:20px;font-size:10px;padding:0 5px;}
-    .chart-grid,.formula-grid{grid-template-columns:1fr;gap:12px;}
-    canvas.chart{height:250px;}
-    .formula-card{padding:12px 14px;}
-    .formula-card h3{font-size:13px;}
-    .formula-eq{font-size:14px;padding:8px 12px;}
-  }
-
-  @media (max-width:560px){
-    header.app-header{padding:10px 12px;}
-    header.app-header h1{font-size:15px;}
-    header.app-header p{font-size:10.5px;line-height:1.4;}
-    .toolbar{padding:6px 8px;gap:5px;}
-    .tab-btn{font-size:11.5px;padding:7px 10px;border-radius:5px;}
-    .toolbar-actions{width:100%;display:flex;gap:6px;margin-top:2px;}
-    .action-btn{flex:1 1 0;font-size:11.5px;padding:9px 8px;text-align:center;min-width:0;}
-    main{padding:10px 10px 28px;}
-    .panel h2{font-size:13.5px;}
-    .hint{font-size:11px;line-height:1.45;}
-    .table-wrap{max-height:calc(100vh - 220px);margin:0 -2px;border-radius:4px;border-left:0;border-right:0;}
-    thead th{font-size:10.5px;padding:5px 3px;min-width:78px;line-height:1.2;}
-    tbody td.rowhead{padding:6px 7px;font-size:11.5px;}
-    input,select,textarea{font-size:16px;padding:8px 5px;min-height:38px;}
-    .rowhead-inner{gap:4px;}
-    .rowhead-inner .rownum{min-width:18px;height:18px;font-size:9.5px;padding:0 4px;border-radius:9px;}
-    canvas.chart{height:220px;}
-    .chart-card{padding:8px 10px 10px;border-radius:5px;}
-    .chart-card h3{font-size:12.5px;}
-    .chart-card .cap{font-size:10.5px;}
-    .formula-card{padding:10px 12px;border-radius:5px;}
-    .formula-card h3{font-size:12.5px;flex-wrap:wrap;gap:5px;}
-    .formula-card h3 .badge{font-size:9px;padding:1px 6px;}
-    .formula-name{font-size:11.5px;flex-wrap:wrap;gap:4px;}
-    .formula-name .tag{font-size:9px;padding:1px 6px;}
-    .formula-eq{font-size:13px;padding:8px 10px;line-height:1.75;}
-    .formula-desc{font-size:10.5px;line-height:1.5;}
-    #tbl-instructions td{padding:6px 8px;font-size:11px;}
-    #tbl-instructions td:first-child{width:120px;font-size:11px;}
-  }
-
-  @media (max-width:380px){
-    header.app-header h1{font-size:14px;}
-    .tab-btn{font-size:11px;padding:6px 9px;}
-    .action-btn{font-size:11px;padding:8px 6px;}
-    main{padding:8px 8px 24px;}
-    thead th{min-width:70px;font-size:10px;}
-    tbody td.rowhead{font-size:11px;padding:5px 6px;}
-    .rowhead-inner .rownum{min-width:16px;height:16px;font-size:9px;padding:0 3px;border-radius:8px;}
-    canvas.chart{height:200px;}
-    .formula-eq{font-size:12px;padding:7px 9px;}
-  }
-</style>
+  <style>
+    html, body { height: 100%; }
+    body {
+      background-color: #05060f;
+      background-image:
+        radial-gradient(1000px 600px at 15% -10%, rgba(124, 92, 255, 0.18), transparent 60%),
+        radial-gradient(800px 500px at 100% 0%, rgba(34, 211, 238, 0.12), transparent 55%);
+      background-attachment: fixed;
+    }
+    .safe-bottom { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+    .safe-top    { padding-top: max(0.5rem, env(safe-area-inset-top)); }
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #252a4d; border-radius: 999px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner { animation: spin 1s linear infinite; }
+  </style>
 </head>
-<body>
 
-<header class="app-header">
-  <h1>Cast Iron — Data Collection Sheet</h1>
-  <p>Sheet 1 · Chemical &amp; Initial &nbsp;|&nbsp; Sheet 2 · Softening &nbsp;|&nbsp; Sheet 3 · Re-Hardening &nbsp;|&nbsp; Sheet 4 · Microstructure</p>
-</header>
+<body class="text-slate-200 antialiased min-h-screen">
 
-<div class="toolbar">
-  <div class="tabs">
-    <button class="tab-btn active" data-target="panel-sheet1">1 · Chemical &amp; Initial</button>
-    <button class="tab-btn" data-target="panel-sheet2">2 · Softening</button>
-    <button class="tab-btn" data-target="panel-sheet3">3 · Re-Hardening</button>
-    <button class="tab-btn" data-target="panel-sheet4">4 · Microstructure</button>
-    <button class="tab-btn" data-target="panel-graphs">📈 Graphs</button>
-    <button class="tab-btn" data-target="panel-formulas">📐 Formulas</button>
-    <button class="tab-btn" data-target="panel-instructions">Instructions</button>
+<!-- ===== TOASTS ===== -->
+<div id="toasts" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none"></div>
+
+<!-- ===== HOME ===== -->
+<section id="screen-home" class="min-h-screen flex flex-col">
+  <header class="safe-top px-6 py-5 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-accent grid place-items-center shadow-[0_0_40px_-10px_rgba(124,92,255,0.55)]">
+        <span class="text-white font-bold text-lg">V</span>
+      </div>
+      <div>
+        <h1 class="text-xl font-semibold tracking-tight">Veil</h1>
+        <p class="text-xs text-slate-400" id="home-tagline">Anonymous chat. No account. No history.</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span id="conn-dot-home" class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>
+      <span id="conn-text-home" class="text-xs text-slate-400">Connecting…</span>
+    </div>
+  </header>
+
+  <main class="flex-1 px-6 pb-10 max-w-2xl w-full mx-auto">
+    <div class="card p-6 md:p-8 mt-4">
+      <div class="flex items-center gap-3 mb-2">
+        <span class="text-sm text-slate-400">You are</span>
+        <span id="home-name" class="px-3 py-1 rounded-full bg-accent/20 text-accent-soft text-sm font-medium">…</span>
+        <button id="btn-rename" class="ml-auto text-xs text-slate-400 hover:text-slate-200 underline-offset-2 hover:underline">Rename</button>
+      </div>
+      <p class="text-xs text-slate-500 mb-6">
+        Others see only this random name. You never share your real identity, IP address or device details.
+      </p>
+
+      <div class="grid gap-3">
+        <button id="btn-find" class="btn-primary w-full py-3 text-base" disabled>Find Random Stranger</button>
+        <div class="grid grid-cols-2 gap-3">
+          <button id="btn-room-create" class="btn-ghost py-3" disabled>Create Private Room</button>
+          <button id="btn-room-join"   class="btn-ghost py-3" disabled>Join Room</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card p-6 mt-4">
+      <h3 class="text-sm font-semibold text-slate-200 mb-2">Your privacy, explained</h3>
+      <p class="text-xs text-slate-400 leading-relaxed">
+        You are assigned a random name like <span class="text-accent-soft">Shadow-7392</span>. We never ask for your name,
+        email or phone number. Messages live only in server memory and are deleted automatically
+        (<span id="retention-label">60</span> minutes by default). Other users never see your identity,
+        IP address or device details.
+      </p>
+      <p class="text-xs text-slate-500 leading-relaxed mt-3">
+        <strong class="text-slate-400">Honest limits:</strong> the platform operator and infrastructure providers
+        (hosting, CDN, database) may still process technical metadata such as connection times, IP addresses
+        for abuse prevention, and error logs. This is not a guarantee of complete anonymity.
+      </p>
+    </div>
+  </main>
+</section>
+
+<!-- ===== WAITING ===== -->
+<section id="screen-waiting" class="hidden min-h-screen flex items-center justify-center px-6">
+  <div class="card p-8 text-center max-w-sm w-full">
+    <div class="spinner w-10 h-10 mx-auto mb-4 rounded-full border-2 border-accent border-t-transparent"></div>
+    <h2 class="text-lg font-semibold">Looking for someone…</h2>
+    <p class="text-sm text-slate-400 mt-2">You will be connected as soon as another person joins the queue.</p>
+    <button id="btn-cancel-search" class="btn-ghost mt-6 w-full">Cancel</button>
   </div>
-  <div class="toolbar-actions">
-    <button class="action-btn" id="btn-export">Export CSV</button>
-    <button class="action-btn" id="btn-print">Print / PDF</button>
+</section>
+
+<!-- ===== CHAT ===== -->
+<section id="screen-chat" class="hidden h-screen flex flex-col" style="height:100dvh">
+  <header class="safe-top border-b border-white/10 bg-ink-900/70 backdrop-blur-xl px-4 py-3 flex items-center gap-3">
+    <div class="w-9 h-9 rounded-full bg-accent/30 grid place-items-center text-accent-soft font-semibold text-sm" id="peer-avatar">?</div>
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-2">
+        <span id="peer-name" class="font-semibold truncate">Stranger</span>
+        <span id="peer-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      </div>
+      <div id="peer-status" class="text-xs text-slate-400 truncate">Online</div>
+    </div>
+    <div class="flex items-center gap-1">
+      <button id="btn-room-code" class="hidden btn-ghost !px-3 !py-2 text-xs">CODE</button>
+      <button id="btn-next" class="btn-ghost !px-3 !py-2 text-xs">Next</button>
+      <button id="btn-report" class="btn-ghost !px-3 !py-2 text-xs">Report</button>
+      <button id="btn-block" class="btn-danger !px-3 !py-2 text-xs">Block</button>
+      <button id="btn-end" class="btn-danger !px-3 !py-2 text-xs">End</button>
+    </div>
+  </header>
+
+  <div id="messages" class="flex-1 overflow-y-auto scrollbar-thin px-3 md:px-6 py-4 space-y-3"></div>
+
+  <div id="typing" class="hidden px-4 pb-1 text-xs text-slate-400"></div>
+
+  <form id="composer" class="safe-bottom border-t border-white/10 bg-ink-900/70 backdrop-blur-xl px-3 py-2 flex items-end gap-2">
+    <button type="button" id="btn-emoji" class="btn-ghost !px-3 !py-2" title="Emoji">😀</button>
+    <textarea id="input" rows="1" maxlength="1000" placeholder="Type a message…"
+      class="flex-1 resize-none bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30 max-h-32"></textarea>
+    <button type="submit" id="btn-send" class="btn-primary !px-4 !py-2">Send</button>
+  </form>
+</section>
+
+<!-- ===== ADMIN ===== -->
+<section id="screen-admin" class="hidden min-h-screen p-6 max-w-5xl mx-auto">
+  <div class="flex items-center justify-between mb-6">
+    <h1 class="text-xl font-semibold">Admin dashboard</h1>
+    <a href="/" class="text-sm text-slate-400 hover:text-slate-200">← Back</a>
+  </div>
+
+  <div id="admin-login" class="card p-6 max-w-md">
+    <label class="block text-sm text-slate-400 mb-2">Admin token</label>
+    <input id="admin-token-input" type="password" autocomplete="off"
+      class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent" />
+    <button id="admin-login-btn" class="btn-primary w-full mt-4">Sign in</button>
+    <p id="admin-error" class="hidden text-sm text-red-400 mt-3">Invalid token</p>
+  </div>
+
+  <div id="admin-panel" class="hidden">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-lg font-semibold">Overview</h2>
+      <button id="admin-refresh" class="btn-ghost text-sm">Refresh</button>
+    </div>
+    <div id="admin-stats" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
+    <h2 class="text-lg font-semibold mt-8 mb-3">Reports</h2>
+    <div id="admin-reports" class="card overflow-hidden"></div>
+  </div>
+</section>
+
+<!-- ===== MODALS ===== -->
+<div id="modal" class="hidden fixed inset-0 z-[90] bg-black/70 backdrop-blur-sm grid place-items-center p-4">
+  <div class="card p-6 w-full max-w-sm">
+    <h3 id="modal-title" class="text-lg font-semibold mb-2">Title</h3>
+    <p id="modal-body" class="text-sm text-slate-400 mb-4"></p>
+    <div id="modal-fields" class="mb-4"></div>
+    <div class="flex gap-2 justify-end">
+      <button id="modal-cancel" class="btn-ghost">Cancel</button>
+      <button id="modal-confirm" class="btn-primary">Confirm</button>
+    </div>
   </div>
 </div>
 
-<main>
-
-  <!-- ================= SHEET 1 — CHEMICAL COMPOSITION & INITIAL ================= -->
-  <section class="panel active" id="panel-sheet1">
-    <h2>Sheet 1 · Chemical Composition &amp; Initial Characterization</h2>
-    <p class="hint">
-      Record the chemical composition (wt.%) and the <strong>initial (as-cast) Rockwell hardness</strong>
-      of each untreated specimen. The initial hardness provides the baseline for % reduction calculations.
-    </p>
-    <div class="table-wrap">
-      <table id="tbl-sheet1">
-        <thead>
-          <tr>
-            <th>Sample ID</th>
-            <th>C (%)</th>
-            <th>Si (%)</th>
-            <th>Mn (%)</th>
-            <th>S (%)</th>
-            <th>P (%)</th>
-            <th>Other Elements</th>
-            <th>Initial Hardness</th>
-            <th>Microstructure Description</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr data-sample="U-1">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="U-1"></div></td>
-            <td class="num"><input inputmode="decimal" placeholder="%"></td>
-            <td class="num"><input inputmode="decimal" placeholder="%"></td>
-            <td class="num"><input inputmode="decimal" placeholder="%"></td>
-            <td class="num"><input inputmode="decimal" placeholder="%"></td>
-            <td class="num"><input inputmode="decimal" placeholder="%"></td>
-            <td><input placeholder="e.g. Cr, Mo, Ni…"></td>
-            <td class="num"><input class="init-hardness" inputmode="decimal"></td>
-            <td><input></td>
-          </tr>
-          <tr data-sample="U-2">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="U-2"></div></td>
-            <td class="num"><input inputmode="decimal" placeholder="%"></td>
-            <td class="num"><input inputmode="decimal" placeholder="%"></td>
-            <td class="num"><input inputmode="decimal" placeholder="%"></td>
-            <td class="num"><input inputmode="decimal" placeholder="%"></td>
-            <td class="num"><input inputmode="decimal" placeholder="%"></td>
-            <td><input></td>
-            <td class="num"><input class="init-hardness" inputmode="decimal"></td>
-            <td><input></td>
-          </tr>
-          <tr data-sample="U-3">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="U-3"></div></td>
-            <td class="num"><input inputmode="decimal" placeholder="%"></td>
-            <td class="num"><input inputmode="decimal" placeholder="%"></td>
-            <td class="num"><input inputmode="decimal" placeholder="%"></td>
-            <td class="num"><input inputmode="decimal" placeholder="%"></td>
-            <td class="num"><input inputmode="decimal" placeholder="%"></td>
-            <td><input></td>
-            <td class="num"><input class="init-hardness" inputmode="decimal"></td>
-            <td><input></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <!-- ================= SHEET 2 — SOFTENING HEAT TREATMENT ================= -->
-  <section class="panel" id="panel-sheet2">
-    <h2>Sheet 2 · Softening Heat Treatment</h2>
-    <p class="hint">
-      Three hardness readings (H1, H2, H3) are taken per specimen.
-      <strong>Mean Hardness</strong> and <strong>% Hardness Reduction</strong> are calculated automatically —
-      reduction is measured against the average initial hardness from Sheet 1.
-    </p>
-    <div class="table-wrap">
-      <table id="tbl-sheet2">
-        <thead>
-          <tr>
-            <th>Sample ID</th>
-            <th>Treatment</th>
-            <th>Temperature (°C)</th>
-            <th>Holding Time (min)</th>
-            <th>Cooling Condition</th>
-            <th>H1</th>
-            <th>H2</th>
-            <th>H3</th>
-            <th>Mean Hardness</th>
-            <th>% Hardness Reduction</th>
-            <th>Microstructure Observation</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr data-sample="S1-1" data-group="S1">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="S1-1"></div></td>
-            <td><input value="Softening 1"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td><input placeholder="e.g. Furnace cooling"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="mean-hardness" readonly></td>
-            <td class="num"><input class="pct-reduction" readonly></td>
-            <td><input></td>
-          </tr>
-          <tr data-sample="S1-2" data-group="S1">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="S1-2"></div></td>
-            <td><input value="Softening 1"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td><input></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="mean-hardness" readonly></td>
-            <td class="num"><input class="pct-reduction" readonly></td>
-            <td><input></td>
-          </tr>
-          <tr data-sample="S1-3" data-group="S1">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="S1-3"></div></td>
-            <td><input value="Softening 1"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td><input></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="mean-hardness" readonly></td>
-            <td class="num"><input class="pct-reduction" readonly></td>
-            <td><input></td>
-          </tr>
-          <tr data-sample="S2-1" data-group="S2">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="S2-1"></div></td>
-            <td><input value="Softening 2"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td><input></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="mean-hardness" readonly></td>
-            <td class="num"><input class="pct-reduction" readonly></td>
-            <td><input></td>
-          </tr>
-          <tr data-sample="S2-2" data-group="S2">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="S2-2"></div></td>
-            <td><input value="Softening 2"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td><input></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="mean-hardness" readonly></td>
-            <td class="num"><input class="pct-reduction" readonly></td>
-            <td><input></td>
-          </tr>
-          <tr data-sample="S2-3" data-group="S2">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="S2-3"></div></td>
-            <td><input value="Softening 2"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td><input></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="mean-hardness" readonly></td>
-            <td class="num"><input class="pct-reduction" readonly></td>
-            <td><input></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <!-- ================= SHEET 3 — RE-HARDENING ================= -->
-  <section class="panel" id="panel-sheet3">
-    <h2>Sheet 3 · Re-Hardening</h2>
-    <p class="hint">
-      Three hardness readings (H1, H2, H3) are taken per specimen.
-      <strong>Mean Hardness</strong> and <strong>% Increase from Softened</strong> are calculated automatically —
-      the increase is measured against the mean softened hardness from Sheet 2.
-    </p>
-    <div class="table-wrap">
-      <table id="tbl-sheet3">
-        <thead>
-          <tr>
-            <th>Sample ID</th>
-            <th>Treatment</th>
-            <th>Temperature (°C)</th>
-            <th>Holding Time (min)</th>
-            <th>Cooling Condition</th>
-            <th>H1</th>
-            <th>H2</th>
-            <th>H3</th>
-            <th>Mean Hardness</th>
-            <th>% Increase from Softened</th>
-            <th>Microstructure Observation</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr data-sample="R1-1" data-group="R1">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="R1-1"></div></td>
-            <td><input value="Re-hardening 1"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td><input placeholder="e.g. Air cooling"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="mean-hardness" readonly></td>
-            <td class="num"><input class="pct-increase" readonly></td>
-            <td><input></td>
-          </tr>
-          <tr data-sample="R1-2" data-group="R1">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="R1-2"></div></td>
-            <td><input value="Re-hardening 1"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td><input></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="mean-hardness" readonly></td>
-            <td class="num"><input class="pct-increase" readonly></td>
-            <td><input></td>
-          </tr>
-          <tr data-sample="R1-3" data-group="R1">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="R1-3"></div></td>
-            <td><input value="Re-hardening 1"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td><input></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="mean-hardness" readonly></td>
-            <td class="num"><input class="pct-increase" readonly></td>
-            <td><input></td>
-          </tr>
-          <tr data-sample="R2-1" data-group="R2">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="R2-1"></div></td>
-            <td><input value="Re-hardening 2"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td><input></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="mean-hardness" readonly></td>
-            <td class="num"><input class="pct-increase" readonly></td>
-            <td><input></td>
-          </tr>
-          <tr data-sample="R2-2" data-group="R2">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="R2-2"></div></td>
-            <td><input value="Re-hardening 2"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td><input></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="mean-hardness" readonly></td>
-            <td class="num"><input class="pct-increase" readonly></td>
-            <td><input></td>
-          </tr>
-          <tr data-sample="R2-3" data-group="R2">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="R2-3"></div></td>
-            <td><input value="Re-hardening 2"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td class="num"><input inputmode="decimal"></td>
-            <td><input></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="h-val" inputmode="decimal"></td>
-            <td class="num"><input class="mean-hardness" readonly></td>
-            <td class="num"><input class="pct-increase" readonly></td>
-            <td><input></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <!-- ================= SHEET 4 — MICROSTRUCTURE ================= -->
-  <section class="panel" id="panel-sheet4">
-    <h2>Sheet 4 · Microstructure</h2>
-    <p class="hint">
-      Record the observed microstructure features and provide a micrograph file number.
-      Use one row per specimen/condition examined.
-    </p>
-    <div class="table-wrap">
-      <table id="tbl-sheet4">
-        <thead>
-          <tr>
-            <th>Sample ID</th>
-            <th>Condition</th>
-            <th>Magnification</th>
-            <th>Graphite Morphology</th>
-            <th>Graphite Distribution</th>
-            <th>Matrix Structure</th>
-            <th>Visible Defects / Cracks</th>
-            <th>Micrograph File No.</th>
-            <th>Remarks</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr data-sample="U-1">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="U-1"></div></td>
-            <td><input value="As-cast"></td>
-            <td><input list="dl-mag"></td>
-            <td><input list="dl-morph"></td>
-            <td><input list="dl-dist"></td>
-            <td><input list="dl-matrix"></td>
-            <td><input></td>
-            <td><input></td>
-            <td><input></td>
-          </tr>
-          <tr data-sample="S1-1">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="S1-1"></div></td>
-            <td><input value="Softened"></td>
-            <td><input list="dl-mag"></td>
-            <td><input list="dl-morph"></td>
-            <td><input list="dl-dist"></td>
-            <td><input list="dl-matrix"></td>
-            <td><input></td>
-            <td><input></td>
-            <td><input></td>
-          </tr>
-          <tr data-sample="S2-1">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="S2-1"></div></td>
-            <td><input value="Softened"></td>
-            <td><input list="dl-mag"></td>
-            <td><input list="dl-morph"></td>
-            <td><input list="dl-dist"></td>
-            <td><input list="dl-matrix"></td>
-            <td><input></td>
-            <td><input></td>
-            <td><input></td>
-          </tr>
-          <tr data-sample="R1-1">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="R1-1"></div></td>
-            <td><input value="Re-hardened"></td>
-            <td><input list="dl-mag"></td>
-            <td><input list="dl-morph"></td>
-            <td><input list="dl-dist"></td>
-            <td><input list="dl-matrix"></td>
-            <td><input></td>
-            <td><input></td>
-            <td><input></td>
-          </tr>
-          <tr data-sample="R2-1">
-            <td class="rowhead"><div class="rowhead-inner"><span class="rownum"></span><input value="R2-1"></div></td>
-            <td><input value="Re-hardened"></td>
-            <td><input list="dl-mag"></td>
-            <td><input list="dl-morph"></td>
-            <td><input list="dl-dist"></td>
-            <td><input list="dl-matrix"></td>
-            <td><input></td>
-            <td><input></td>
-            <td><input></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <datalist id="dl-mag">
-      <option value="100×"></option><option value="200×"></option>
-      <option value="400×"></option><option value="500×"></option><option value="1000×"></option>
-    </datalist>
-    <datalist id="dl-morph">
-      <option value="Type A – uniform flake"></option>
-      <option value="Type B – rosette"></option>
-      <option value="Type C – kish"></option>
-      <option value="Type D – interdendritic, fine"></option>
-      <option value="Type E – interdendritic, coarse"></option>
-      <option value="Type F – star / spiky"></option>
-    </datalist>
-    <datalist id="dl-dist">
-      <option value="Uniform"></option><option value="Random"></option>
-      <option value="Interdendritic"></option>
-      <option value="Clustered / segregated"></option><option value="Banded"></option>
-    </datalist>
-    <datalist id="dl-matrix">
-      <option value="Ferrite"></option><option value="Pearlite"></option>
-      <option value="Ferrite + Pearlite"></option>
-      <option value="Tempered Martensite"></option>
-      <option value="Martensite + Retained Austenite"></option>
-      <option value="Bainite"></option>
-      <option value="Pearlite + Cementite"></option>
-    </datalist>
-  </section>
-
-  <!-- ================= GRAPHS ================= -->
-  <section class="panel" id="panel-graphs">
-    <h2>Graphs &amp; Relations</h2>
-    <p class="hint">
-      All charts are generated automatically from the four data sheets.
-      Press <button class="action-btn" id="btn-refresh-charts" type="button"
-              style="padding:4px 10px;font-size:12px;">Refresh charts</button> to update.
-    </p>
-    <div class="chart-grid">
-      <div class="chart-card">
-        <h3>① Softening temperature vs. mean hardness</h3>
-        <canvas id="chart-soft-temp" class="chart"></canvas>
-        <p class="cap">Data from Sheet 2. Dashed line = least-squares trend.</p>
-      </div>
-      <div class="chart-card">
-        <h3>② Re-hardening temperature vs. mean hardness</h3>
-        <canvas id="chart-rehard-temp" class="chart"></canvas>
-        <p class="cap">Data from Sheet 3. Dashed line = least-squares trend.</p>
-      </div>
-      <div class="chart-card">
-        <h3>③ Treatment stage vs. mean hardness</h3>
-        <canvas id="chart-stage" class="chart"></canvas>
-        <p class="cap">Baseline (Sheet 1) · Softened (Sheet 2) · Re-hardened (Sheet 3). Error bars = ±1 SD.</p>
-      </div>
-      <div class="chart-card">
-        <h3>④ Cooling condition vs. mean hardness</h3>
-        <canvas id="chart-cooling" class="chart"></canvas>
-        <p class="cap">Grouped from Sheet 2 (softening cooling). Error bars = ±1 SD.</p>
-      </div>
-      <div class="chart-card">
-        <h3>⑤ % Hardness reduction (softening)</h3>
-        <canvas id="chart-reduction" class="chart"></canvas>
-        <p class="cap">Reduction % of each softened specimen relative to the average initial hardness.</p>
-      </div>
-      <div class="chart-card">
-        <h3>⑥ % Increase from softened (re-hardening)</h3>
-        <canvas id="chart-increase" class="chart"></canvas>
-        <p class="cap">Increase % of each re-hardened specimen relative to the mean softened hardness.</p>
-      </div>
-      <div class="chart-card">
-        <h3>⑦ Composition vs. initial hardness</h3>
-        <canvas id="chart-composition" class="chart"></canvas>
-        <p class="cap">Carbon equivalent vs. initial hardness from Sheet 1 (CE = %C + ⅓·%Si).</p>
-      </div>
-      <div class="chart-card">
-        <h3>⑧ Specimen-by-specimen hardness</h3>
-        <canvas id="chart-samples" class="chart"></canvas>
-        <p class="cap">Mean hardness per specimen, colour-coded by treatment stage.</p>
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= FORMULAS ================= -->
-  <section class="panel" id="panel-formulas">
-    <h2>Formulas &amp; Reference</h2>
-    <p class="hint">
-      Every formula used by the automatic calculators and chart generators in this sheet.
-      <br>
-      Notation: <strong>n</strong> = number of values; <strong>x<sub>i</sub></strong> = individual value;
-      <strong>x̄</strong> = mean; <strong>s</strong> = sample standard deviation;
-      <strong>k</strong> = number of values in a group; <strong>y<sub>i</sub></strong> = group value.
-    </p>
-    <div class="formula-grid">
-
-      <div class="formula-card">
-        <h3>① Mean Hardness <span class="badge">Auto-calculated</span></h3>
-        <div class="formula-item">
-          <div class="formula-name">Mean of 3 readings <span class="tag">Sheets 2 &amp; 3</span></div>
-          <div class="formula-eq">
-            x̄ <span class="op">=</span>
-            <span class="frac">
-              <span class="num">H<sub>1</sub> + H<sub>2</sub> + H<sub>3</sub></span>
-              <span class="den">3</span>
-            </span>
-          </div>
-          <div class="formula-desc">Blank if no valid reading has been entered.</div>
-        </div>
-      </div>
-
-      <div class="formula-card">
-        <h3>② % Hardness Reduction <span class="badge">Sheet 2</span></h3>
-        <div class="formula-item">
-          <div class="formula-name">Reduction relative to initial <span class="tag green">Auto</span></div>
-          <div class="formula-eq">
-            Reduction&nbsp;(%) <span class="op">=</span>
-            <span class="frac">
-              <span class="num">H̄<sub>initial</sub> − H̄<sub>softened</sub></span>
-              <span class="den">H̄<sub>initial</sub></span>
-            </span>
-            <span class="op">× 100</span>
-          </div>
-          <div class="formula-desc">
-            <strong>H̄<sub>initial</sub></strong> = mean initial hardness of U-1, U-2, U-3 (Sheet 1).
-            Positive value = softening (hardness dropped).
-          </div>
-        </div>
-      </div>
-
-      <div class="formula-card">
-        <h3>③ % Increase from Softened <span class="badge">Sheet 3</span></h3>
-        <div class="formula-item">
-          <div class="formula-name">Increase relative to softened <span class="tag red">Auto</span></div>
-          <div class="formula-eq">
-            Increase&nbsp;(%) <span class="op">=</span>
-            <span class="frac">
-              <span class="num">H̄<sub>re-hardened</sub> − H̄<sub>softened</sub></span>
-              <span class="den">H̄<sub>softened</sub></span>
-            </span>
-            <span class="op">× 100</span>
-          </div>
-          <div class="formula-desc">
-            <strong>H̄<sub>softened</sub></strong> = mean of all valid mean hardness values from Sheet 2.
-            Positive value = hardness recovered / increased after re-hardening.
-          </div>
-        </div>
-      </div>
-
-      <div class="formula-card">
-        <h3>④ Group Statistics <span class="badge">Bar charts</span></h3>
-        <div class="formula-item">
-          <div class="formula-name">Group mean <span class="tag">Bar height</span></div>
-          <div class="formula-eq">
-            ȳ <span class="op">=</span>
-            <span class="frac"><span class="num">1</span><span class="den">k</span></span>
-            <span class="op">·</span>
-            <span style="font-size:1.15em;">Σ</span><sub>i=1</sub><sup>k</sup> y<sub>i</sub>
-          </div>
-          <div class="formula-desc"><strong>k</strong> = number of specimens in the group.</div>
-        </div>
-        <div class="formula-item">
-          <div class="formula-name">Group standard deviation <span class="tag red">Error bar</span></div>
-          <div class="formula-eq">
-            s <span class="op">=</span> √
-            <span style="border-top:1.6px solid #102a44;padding:0 6px;">
-              <span class="frac" style="margin:0;">
-                <span class="num">Σ<sub>i=1</sub><sup>k</sup> (y<sub>i</sub> − ȳ)²</span>
-                <span class="den">k − 1</span>
-              </span>
-            </span>
-          </div>
-          <div class="formula-desc">Sample standard deviation (n−1).</div>
-        </div>
-      </div>
-
-      <div class="formula-card">
-        <h3>⑤ Carbon Equivalent <span class="badge">Sheet 1</span></h3>
-        <div class="formula-item">
-          <div class="formula-name">Carbon equivalent (CE) <span class="tag amber">Composition</span></div>
-          <div class="formula-eq">
-            CE <span class="op">=</span> %C <span class="op">+</span>
-            <span class="frac"><span class="num">%Si</span><span class="den">3</span></span>
-          </div>
-          <div class="formula-desc">
-            Used for chart ⑦ (composition vs. initial hardness). Eutectic ≈ 4.3 %.
-          </div>
-        </div>
-      </div>
-
-      <div class="formula-card">
-        <h3>⑥ Linear Regression <span class="badge">Trend line</span></h3>
-        <div class="formula-item">
-          <div class="formula-name">Summations</div>
-          <div class="formula-eq">
-            S<sub>x</sub> <span class="op">=</span> Σ x<sub>i</sub>
-            &nbsp;|&nbsp; S<sub>y</sub> <span class="op">=</span> Σ y<sub>i</sub>
-            &nbsp;|&nbsp; S<sub>xx</sub> <span class="op">=</span> Σ x<sub>i</sub>²
-            &nbsp;|&nbsp; S<sub>xy</sub> <span class="op">=</span> Σ x<sub>i</sub>y<sub>i</sub>
-            &nbsp;|&nbsp; S<sub>yy</sub> <span class="op">=</span> Σ y<sub>i</sub>²
-          </div>
-        </div>
-        <div class="formula-item">
-          <div class="formula-name">Slope <span class="tag">m</span></div>
-          <div class="formula-eq">
-            m <span class="op">=</span>
-            <span class="frac">
-              <span class="num">n·S<sub>xy</sub> − S<sub>x</sub>·S<sub>y</sub></span>
-              <span class="den">n·S<sub>xx</sub> − (S<sub>x</sub>)²</span>
-            </span>
-          </div>
-        </div>
-        <div class="formula-item">
-          <div class="formula-name">Intercept <span class="tag">b</span></div>
-          <div class="formula-eq">
-            b <span class="op">=</span>
-            <span class="frac">
-              <span class="num">S<sub>y</sub> − m·S<sub>x</sub></span>
-              <span class="den">n</span>
-            </span>
-          </div>
-        </div>
-        <div class="formula-item">
-          <div class="formula-name">Coefficient of determination <span class="tag amber">R²</span></div>
-          <div class="formula-eq">
-            R² <span class="op">=</span>
-            <span class="frac">
-              <span class="num">(n·S<sub>xy</sub> − S<sub>x</sub>·S<sub>y</sub>)²</span>
-              <span class="den">(n·S<sub>xx</sub> − S<sub>x</sub>²)(n·S<sub>yy</sub> − S<sub>y</sub>²)</span>
-            </span>
-          </div>
-        </div>
-        <div class="formula-item">
-          <div class="formula-name">Trend line equation <span class="tag green">Displayed on chart</span></div>
-          <div class="formula-eq">y <span class="op">=</span> m·x <span class="op">+</span> b</div>
-        </div>
-      </div>
-
-      <div class="formula-card">
-        <h3>⑦ Axis Scaling <span class="badge">Nice-number algorithm</span></h3>
-        <div class="formula-item">
-          <div class="formula-name">Step size</div>
-          <div class="formula-eq">step <span class="op">=</span> niceNum( range / (ticks − 1), <em>round</em> )</div>
-          <div class="formula-desc"><code>niceNum</code> snaps to 1, 2, 5, or 10 × 10<sup>k</sup>.</div>
-        </div>
-        <div class="formula-item">
-          <div class="formula-name">Axis limits</div>
-          <div class="formula-eq">
-            min<sub>axis</sub> <span class="op">=</span> ⌊ min<sub>data</sub> / step ⌋ · step
-            <br>
-            max<sub>axis</sub> <span class="op">=</span> ⌈ max<sub>data</sub> / step ⌉ · step
-          </div>
-        </div>
-      </div>
-
-    </div>
-  </section>
-
-  <!-- ================= INSTRUCTIONS ================= -->
-  <section class="panel" id="panel-instructions">
-    <h2>Instructions &amp; Notes</h2>
-    <div class="table-wrap">
-      <table id="tbl-instructions">
-        <thead><tr><th>Item</th><th>Instruction</th></tr></thead>
-        <tbody>
-          <tr><td>Purpose</td><td>This workbook records <strong>chemical composition, hardness and microstructural observations only</strong>. No machining data is collected.</td></tr>
-          <tr><td>Sheet 1</td><td>Record the chemical composition (C, Si, Mn, S, P, other elements in wt.%) and the initial (as-cast) hardness of U-1, U-2, U-3.</td></tr>
-          <tr><td>Sheet 2</td><td>Record softening heat treatment (temperature, holding time, cooling condition) and three hardness readings (H1, H2, H3) per specimen. Mean hardness and % hardness reduction are calculated automatically against the average initial hardness.</td></tr>
-          <tr><td>Sheet 3</td><td>Record re-hardening parameters and three hardness readings per specimen. Mean hardness and % increase from softened are calculated automatically against the mean softened hardness.</td></tr>
-          <tr><td>Sheet 4</td><td>Record observed microstructure features (magnification, graphite morphology, distribution, matrix structure, defects) and provide a micrograph file number.</td></tr>
-          <tr><td>Row numbering</td><td>Each table auto-numbers its rows starting at 1. Numbers restart for each table and update automatically if rows are added.</td></tr>
-          <tr><td>Hardness</td><td>Use the same test method and procedure for all comparable specimens. Record hardness on the same scale throughout.</td></tr>
-          <tr><td>Heat treatment</td><td>Enter the <strong>actual</strong> furnace temperature and holding time used in the experiment.</td></tr>
-          <tr><td>Graphs</td><td>The Graphs tab plots softening / re-hardening temperature vs. hardness, treatment stage vs. hardness, cooling condition, % reduction, % increase, and composition vs. initial hardness.</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-</main>
-
 <script>
-(function () {
-  "use strict";
+/* ==================================================================== *
+ *  CONFIG
+ * ==================================================================== */
+// EDIT THIS for production — or serve this file from the same origin as the backend.
+const API_URL = window.__API_URL__ || (location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+  ? `${location.protocol}//${location.hostname}:4000`
+  : location.origin);
 
-  /* ========== HELPERS ========== */
-  function qsa(s, r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); }
-  function toNum(v){
-    if(v===null||v===undefined) return null;
-    var s=String(v).trim(); if(s==="") return null;
-    var n=parseFloat(s); return isNaN(n)?null:n;
+const TOKEN_KEY = 'veil.token';
+const EMOJIS = ['😀','😂','😍','🥺','😎','🤔','😅','😭','😡','👍','👎','❤️','🔥','✨','🎉','💯','😴','🤯','🥳','😇','🙃','😏','😬','🤗','👋','🙏'];
+
+/* ==================================================================== *
+ *  STATE
+ * ==================================================================== */
+const S = {
+  connected: false,
+  ready: false,
+  verified: false,
+  displayName: '',
+  status: 'idle',          // idle | waiting | chatting
+  chat: null,              // { chatId, type, code, members, expiresAt, retentionMinutes }
+  messages: [],
+  typing: {},              // name -> timestamp
+  pending: new Map(),      // clientId -> message (optimistic)
+  renaming: false,
+};
+const typingTimers = {};
+
+/* ==================================================================== *
+ *  DOM HELPERS
+ * ==================================================================== */
+const $ = (id) => document.getElementById(id);
+const show = (id) => { const el = $(id); if (el) el.classList.remove('hidden'); };
+const hide = (id) => { const el = $(id); if (el) el.classList.add('hidden'); };
+
+function esc(str) {
+  return String(str)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function fmtTime(ts) {
+  const d = new Date(ts);
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+/* ==================================================================== *
+ *  TOASTS
+ * ==================================================================== */
+function toast(message, kind = 'info') {
+  const colors = {
+    info: 'bg-ink-800 border-white/10 text-slate-200',
+    ok:   'bg-emerald-500/15 border-emerald-400/30 text-emerald-200',
+    err:  'bg-red-500/15 border-red-400/30 text-red-200',
+  };
+  const el = document.createElement('div');
+  el.className = `px-4 py-2 rounded-xl text-sm border shadow-lg animate-fade-in ${colors[kind]}`;
+  el.textContent = message;
+  $('toasts').appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; }, 2600);
+  setTimeout(() => el.remove(), 3000);
+}
+
+/* ==================================================================== *
+ *  SCREENS
+ * ==================================================================== */
+function showScreen(name) {
+  ['home', 'waiting', 'chat', 'admin'].forEach((n) => hide(`screen-${n}`));
+  show(`screen-${name}`);
+}
+
+function render() {
+  if (S.status === 'idle') showScreen('home');
+  else if (S.status === 'waiting') showScreen('waiting');
+  else if (S.status === 'chatting') { showScreen('chat'); renderChatHeader(); renderMessages(); }
+}
+
+/* ==================================================================== *
+ *  HOME STATE
+ * ==================================================================== */
+function renderHome() {
+  $('home-name').textContent = S.displayName || '…';
+  const dot = $('conn-dot-home');
+  const txt = $('conn-text-home');
+  if (S.connected) { dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400'; txt.textContent = 'Connected'; }
+  else { dot.className = 'w-2.5 h-2.5 rounded-full bg-slate-600'; txt.textContent = 'Connecting…'; }
+
+  const ready = S.connected && S.ready && S.verified;
+  $('btn-find').disabled = !ready;
+  $('btn-room-create').disabled = !ready;
+  $('btn-room-join').disabled = !ready;
+}
+
+/* ==================================================================== *
+ *  CHAT HEADER
+ * ==================================================================== */
+function renderChatHeader() {
+  if (!S.chat) return;
+  const { type, code, members } = S.chat;
+  const self = members.find((m) => m.self);
+  const peers = members.filter((m) => !m.self);
+
+  if (type === 'dm') {
+    const peer = peers[0];
+    $('peer-name').textContent = peer?.name || 'Stranger';
+    $('peer-avatar').textContent = (peer?.name || '?')[0].toUpperCase();
+    $('peer-dot').className = peer?.online
+      ? 'w-2 h-2 rounded-full bg-emerald-400'
+      : 'w-2 h-2 rounded-full bg-slate-500';
+    $('peer-status').textContent = peer?.online ? 'Online' : 'Offline';
+    hide('btn-room-code');
+    show('btn-next');
+    $('btn-end').textContent = 'End';
+  } else {
+    $('peer-name').textContent = `Room ${code}`;
+    $('peer-avatar').textContent = '#';
+    $('peer-dot').className = 'w-2 h-2 rounded-full bg-accent-cyan';
+    $('peer-status').textContent = `${members.length} ${members.length === 1 ? 'member' : 'members'}`;
+    show('btn-room-code');
+    $('btn-room-code').textContent = code;
+    hide('btn-next');
+    $('btn-end').textContent = 'Leave';
   }
-  function cellInput(tr,i){ var c=tr.children[i]; return c?c.querySelector("input,select,textarea"):null; }
-  function rowSampleId(tr){
-    if(tr.dataset&&tr.dataset.sample) return tr.dataset.sample.trim();
-    var rh=tr.querySelector("td.rowhead"); if(!rh) return "";
-    var inp=rh.querySelector("input"); return (inp?inp.value:rh.textContent).trim();
-  }
+}
 
-  /* ========== AUTO ROW NUMBERING ========== */
-  /* Restarts at 1 for each table. Called at init and after any row count change. */
-  function numberRows(){
-    qsa("table").forEach(function(tbl){
-      var rows = qsa("tbody tr", tbl);
-      var n = 0;
-      rows.forEach(function(tr){
-        var span = tr.querySelector("td.rowhead .rownum");
-        if(span){
-          n++;
-          span.textContent = n;
-        }
-      });
-    });
-  }
+/* ==================================================================== *
+ *  MESSAGES
+ * ==================================================================== */
+function renderMessages() {
+  const container = $('messages');
+  container.innerHTML = '';
+  if (!S.chat) return;
 
-  /* ========== TABS ========== */
-  var tabButtons=qsa(".tab-btn");
-  tabButtons.forEach(function(btn){
-    btn.addEventListener("click",function(){
-      tabButtons.forEach(function(b){b.classList.remove("active");});
-      qsa(".panel").forEach(function(p){p.classList.remove("active");});
-      btn.classList.add("active");
-      document.getElementById(btn.dataset.target).classList.add("active");
-      if(btn.dataset.target==="panel-graphs") requestAnimationFrame(renderAllCharts);
-      if(window.innerWidth<=900) window.scrollTo({top:0,behavior:"smooth"});
-    });
-  });
+  for (const m of S.messages) {
+    const wrap = document.createElement('div');
+    wrap.className = 'flex ' + (m.type === 'system' ? 'justify-center' : (m.self ? 'justify-end' : 'justify-start'));
 
-  /* ========== AUTO-CALCULATIONS ========== */
-  function meanOf3(tr, hClass){
-    var vals=[];
-    qsa("input."+hClass, tr).forEach(function(i){
-      var n=toNum(i.value); if(n!==null) vals.push(n);
-    });
-    if(vals.length===0) return null;
-    return vals.reduce(function(a,b){return a+b;},0)/vals.length;
-  }
-
-  function avgInitialHardness(){
-    var vals=[];
-    qsa("#tbl-sheet1 tbody input.init-hardness").forEach(function(i){
-      var n=toNum(i.value); if(n!==null) vals.push(n);
-    });
-    if(vals.length===0) return null;
-    return vals.reduce(function(a,b){return a+b;},0)/vals.length;
-  }
-
-  function avgSoftenedHardness(){
-    var vals=[];
-    qsa("#tbl-sheet2 tbody input.mean-hardness").forEach(function(i){
-      var n=toNum(i.value); if(n!==null) vals.push(n);
-    });
-    if(vals.length===0) return null;
-    return vals.reduce(function(a,b){return a+b;},0)/vals.length;
-  }
-
-  function recalcAll(){
-    var baseInit = avgInitialHardness();
-    qsa("#tbl-sheet2 tbody tr").forEach(function(tr){
-      var mean = meanOf3(tr, "h-val");
-      var meanOut = tr.querySelector(".mean-hardness");
-      var redOut  = tr.querySelector(".pct-reduction");
-      if(!meanOut) return;
-      if(mean===null){ meanOut.value=""; redOut.value=""; return; }
-      meanOut.value = mean.toFixed(1);
-      if(baseInit && baseInit!==0){
-        redOut.value = (((baseInit-mean)/baseInit)*100).toFixed(1);
-      } else {
-        redOut.value = "";
-      }
-    });
-
-    var baseSoft = avgSoftenedHardness();
-    qsa("#tbl-sheet3 tbody tr").forEach(function(tr){
-      var mean = meanOf3(tr, "h-val");
-      var meanOut = tr.querySelector(".mean-hardness");
-      var incOut  = tr.querySelector(".pct-increase");
-      if(!meanOut) return;
-      if(mean===null){ meanOut.value=""; incOut.value=""; return; }
-      meanOut.value = mean.toFixed(1);
-      if(baseSoft && baseSoft!==0){
-        incOut.value = (((mean-baseSoft)/baseSoft)*100).toFixed(1);
-      } else {
-        incOut.value = "";
-      }
-    });
-  }
-
-  /* ========== DATA COLLECTION ========== */
-  function collectData(){
-    var map={};
-    function rec(sid){
-      if(!map[sid]) map[sid]={
-        id:sid,
-        C:null,Si:null,Mn:null,S:null,P:null,other:"",
-        initHardness:null,
-        softTemp:null, softHold:null, softCool:"", softMean:null, softRed:null,
-        rehardTemp:null, rehardHold:null, rehardCool:"", rehardMean:null, rehardInc:null,
-        stage:""
-      };
-      return map[sid];
+    if (m.type === 'system') {
+      wrap.className += ' animate-fade-in';
+      wrap.innerHTML = `<div class="text-xs text-slate-500 italic px-3 py-1">${esc(m.text)}</div>`;
+      container.appendChild(wrap);
+      continue;
     }
 
-    qsa("#tbl-sheet1 tbody tr").forEach(function(tr){
-      var sid=rowSampleId(tr); if(!sid) return;
-      var r=rec(sid);
-      r.C=toNum(cellInput(tr,1)?cellInput(tr,1).value:null);
-      r.Si=toNum(cellInput(tr,2)?cellInput(tr,2).value:null);
-      r.Mn=toNum(cellInput(tr,3)?cellInput(tr,3).value:null);
-      r.S=toNum(cellInput(tr,4)?cellInput(tr,4).value:null);
-      r.P=toNum(cellInput(tr,5)?cellInput(tr,5).value:null);
-      var otherEl=cellInput(tr,6);
-      if(otherEl&&otherEl.value.trim()) r.other=otherEl.value.trim();
-      r.initHardness=toNum(cellInput(tr,7)?cellInput(tr,7).value:null);
-      r.stage="As-cast";
-    });
+    const bubble = document.createElement('div');
+    bubble.className = 'max-w-[80%] md:max-w-[60%] rounded-2xl px-4 py-2 animate-fade-in ' +
+      (m.self ? 'bg-accent text-white rounded-br-md' : 'bg-ink-800 border border-white/10 rounded-bl-md');
 
-    qsa("#tbl-sheet2 tbody tr").forEach(function(tr){
-      var sid=rowSampleId(tr); if(!sid) return;
-      var r=rec(sid);
-      r.softTemp=toNum(cellInput(tr,2)?cellInput(tr,2).value:null);
-      r.softHold=toNum(cellInput(tr,3)?cellInput(tr,3).value:null);
-      var cc=cellInput(tr,4);
-      if(cc&&cc.value.trim()) r.softCool=cc.value.trim();
-      var meanEl=tr.querySelector(".mean-hardness");
-      r.softMean=toNum(meanEl?meanEl.value:null);
-      var redEl=tr.querySelector(".pct-reduction");
-      r.softRed=toNum(redEl?redEl.value:null);
-      if(r.softMean!==null) r.stage="Softened";
-    });
-
-    qsa("#tbl-sheet3 tbody tr").forEach(function(tr){
-      var sid=rowSampleId(tr); if(!sid) return;
-      var r=rec(sid);
-      r.rehardTemp=toNum(cellInput(tr,2)?cellInput(tr,2).value:null);
-      r.rehardHold=toNum(cellInput(tr,3)?cellInput(tr,3).value:null);
-      var cc=cellInput(tr,4);
-      if(cc&&cc.value.trim()) r.rehardCool=cc.value.trim();
-      var meanEl=tr.querySelector(".mean-hardness");
-      r.rehardMean=toNum(meanEl?meanEl.value:null);
-      var incEl=tr.querySelector(".pct-increase");
-      r.rehardInc=toNum(incEl?incEl.value:null);
-      if(r.rehardMean!==null) r.stage="Re-hardened";
-    });
-
-    return map;
-  }
-
-  function allRecords(){
-    var D=collectData();
-    return Object.keys(D).map(function(k){return D[k];});
-  }
-
-  /* ========== GROUP STATS ========== */
-  var STAGE_COLORS={"As-cast":"#1F4E78","Softened":"#2E9E5B","Re-hardened":"#D9534F","":"#1F4E78"};
-  var PALETTE=["#1F4E78","#2E9E5B","#D9534F","#E8A33D","#7B5EA7","#3AA6B9","#C0603A"];
-
-  function groupStats(items, keyFn, valueFn){
-    var m={};
-    items.forEach(function(it){
-      var k=keyFn(it); if(!k) return;
-      var v=valueFn?valueFn(it):null;
-      if(v===null||v===undefined||isNaN(v)) return;
-      if(!m[k]) m[k]=[];
-      m[k].push(v);
-    });
-    return Object.keys(m).map(function(k){
-      var a=m[k];
-      var mean=a.reduce(function(x,y){return x+y;},0)/a.length;
-      var sd=0;
-      if(a.length>1){
-        sd=Math.sqrt(a.reduce(function(x,y){return x+Math.pow(y-mean,2);},0)/(a.length-1));
-      }
-      return {label:k,value:mean,sd:sd,n:a.length};
-    });
-  }
-
-  /* ========== CHART ENGINE ========== */
-  var FONT_STACK="'Segoe UI', Roboto, Arial, sans-serif";
-  function isMobile(){return window.innerWidth<=560;}
-
-  function setupCanvas(canvas){
-    var dpr=window.devicePixelRatio||1;
-    var rect=canvas.getBoundingClientRect();
-    var w=Math.round(rect.width)||300, h=Math.round(rect.height)||220;
-    canvas.width=Math.round(w*dpr); canvas.height=Math.round(h*dpr);
-    var ctx=canvas.getContext("2d");
-    ctx.setTransform(dpr,0,0,dpr,0,0);
-    ctx.clearRect(0,0,w,h);
-    ctx.font=(isMobile()?11:12)+"px "+FONT_STACK;
-    ctx.textBaseline="middle";
-    return {ctx:ctx,w:w,h:h};
-  }
-
-  function niceNum(range,round){
-    if(!(range>0)) range=1;
-    var exp=Math.floor(Math.log10(range)), f=range/Math.pow(10,exp), nf;
-    if(round){
-      if(f<1.5) nf=1; else if(f<3) nf=2; else if(f<7) nf=5; else nf=10;
-    } else {
-      if(f<=1) nf=1; else if(f<=2) nf=2; else if(f<=5) nf=5; else nf=10;
-    }
-    return nf*Math.pow(10,exp);
-  }
-
-  function niceScale(min,max,maxTicks){
-    maxTicks=Math.max(2,maxTicks||5);
-    if(!isFinite(min)||!isFinite(max)){min=0;max=1;}
-    if(min>max){var t=min;min=max;max=t;}
-    if(min===max){var d=Math.abs(min)||1;min-=d*0.5;max+=d*0.5;}
-    var range=niceNum(max-min,false), step=niceNum(range/(maxTicks-1),true);
-    return {min:Math.floor(min/step)*step,max:Math.ceil(max/step)*step,step:step};
-  }
-
-  function tickValues(sc){
-    var out=[], n=Math.round((sc.max-sc.min)/sc.step);
-    if(n>60) n=60;
-    for(var i=0;i<=n;i++) out.push(sc.min+i*sc.step);
-    return out;
-  }
-
-  function fmtNum(v){
-    var a=Math.abs(v), s;
-    if(a>=1000) s=v.toFixed(0);
-    else if(a>=100) s=v.toFixed(0);
-    else if(a>=1) s=v.toFixed(1);
-    else s=v.toFixed(2);
-    return s.replace(/\.0+$/,"").replace(/(\.\d*?)0+$/,"$1");
-  }
-
-  function emptyChart(ctx,W,H,text){
-    ctx.save();
-    ctx.fillStyle="#9aa5b1";
-    ctx.font=(isMobile()?12:13)+"px "+FONT_STACK;
-    ctx.textAlign="center"; ctx.textBaseline="middle";
-    var words=String(text||"No data yet.").split(" "), lines=[], cur="";
-    words.forEach(function(wd){
-      var t=cur?cur+" "+wd:wd;
-      if(ctx.measureText(t).width>W-50&&cur){lines.push(cur);cur=wd;}
-      else cur=t;
-    });
-    if(cur) lines.push(cur);
-    var lh=17, startY=H/2-(lines.length-1)*lh/2;
-    lines.forEach(function(l,i){ctx.fillText(l,W/2,startY+i*lh);});
-    ctx.restore();
-  }
-
-  function linreg(pts){
-    var n=pts.length; if(n<2) return null;
-    var sx=0,sy=0,sxx=0,sxy=0,syy=0;
-    pts.forEach(function(p){sx+=p.x;sy+=p.y;sxx+=p.x*p.x;sxy+=p.x*p.y;syy+=p.y*p.y;});
-    var den=n*sxx-sx*sx; if(Math.abs(den)<1e-12) return null;
-    var slope=(n*sxy-sx*sy)/den, intercept=(sy-slope*sx)/n;
-    var rNum=n*sxy-sx*sy, rDen=Math.sqrt((n*sxx-sx*sx)*(n*syy-sy*sy));
-    var r2=rDen===0?0:Math.pow(rNum/rDen,2);
-    return {slope:slope,intercept:intercept,r2:r2,n:n};
-  }
-
-  function scatterChart(canvas,cfg){
-    if(!canvas) return;
-    var s=setupCanvas(canvas), ctx=s.ctx, W=s.w, H=s.h;
-    var mobile=isMobile();
-    var allPts=[];
-    (cfg.series||[]).forEach(function(ser){(ser.points||[]).forEach(function(p){allPts.push(p);});});
-    if(allPts.length===0){emptyChart(ctx,W,H,cfg.emptyText);return;}
-
-    var m=mobile?{l:46,r:12,t:14,b:42}:{l:64,r:24,t:18,b:56};
-    var x0=m.l,y0=m.t,x1=W-m.r,y1=H-m.b;
-    var xs=allPts.map(function(p){return p.x;}), ys=allPts.map(function(p){return p.y;});
-    var xsc=niceScale(Math.min.apply(null,xs),Math.max.apply(null,xs),
-                      Math.max(3,Math.floor((x1-x0)/(mobile?65:95))));
-    var ysc=niceScale(Math.min.apply(null,ys),Math.max.apply(null,ys),
-                      Math.max(3,Math.floor((y1-y0)/(mobile?42:55))));
-    function xMap(v){return x0+(v-xsc.min)/(xsc.max-xsc.min)*(x1-x0);}
-    function yMap(v){return y1-(v-ysc.min)/(ysc.max-ysc.min)*(y1-y0);}
-
-    ctx.lineWidth=1; ctx.strokeStyle="#eceff3";
-    tickValues(ysc).forEach(function(t){var y=Math.round(yMap(t))+0.5;ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x1,y);ctx.stroke();});
-    tickValues(xsc).forEach(function(t){var x=Math.round(xMap(t))+0.5;ctx.beginPath();ctx.moveTo(x,y0);ctx.lineTo(x,y1);ctx.stroke();});
-
-    if(cfg.hLine!==undefined&&cfg.hLine>=ysc.min&&cfg.hLine<=ysc.max){
-      ctx.strokeStyle="#b9c2cc"; ctx.setLineDash([5,4]);
-      ctx.beginPath(); ctx.moveTo(x0,yMap(cfg.hLine)); ctx.lineTo(x1,yMap(cfg.hLine)); ctx.stroke();
-      ctx.setLineDash([]);
+    // Author (only for rooms, non-self, non-grouped)
+    if (!m.self && S.chat.type === 'room') {
+      const author = document.createElement('div');
+      author.className = 'text-[11px] text-slate-400 mb-0.5';
+      author.textContent = m.author;
+      bubble.appendChild(author);
     }
 
-    ctx.strokeStyle="#9aa5b1";
-    ctx.beginPath(); ctx.moveTo(x0+0.5,y0); ctx.lineTo(x0+0.5,y1+0.5); ctx.lineTo(x1,y1+0.5); ctx.stroke();
+    const text = document.createElement('div');
+    text.className = 'text-sm whitespace-pre-wrap break-words';
+    text.textContent = m.text;   // textContent => XSS-safe
+    bubble.appendChild(text);
 
-    ctx.fillStyle="#444"; ctx.font=(mobile?10:11)+"px "+FONT_STACK;
-    ctx.textAlign="right";
-    tickValues(ysc).forEach(function(t){ctx.fillText(fmtNum(t),x0-5,yMap(t));});
-    ctx.textAlign="center";
-    tickValues(xsc).forEach(function(t){ctx.fillText(fmtNum(t),xMap(t),y1+(mobile?12:16));});
-
-    ctx.fillStyle="#333"; ctx.font=(mobile?11:12)+"px "+FONT_STACK;
-    ctx.fillText(cfg.xLabel||"",(x0+x1)/2,H-(mobile?8:12));
-    ctx.save(); ctx.translate(mobile?12:15,(y0+y1)/2); ctx.rotate(-Math.PI/2);
-    ctx.textAlign="center"; ctx.fillText(cfg.yLabel||"",0,0); ctx.restore();
-
-    var showLabels=allPts.length<=(mobile?6:10)&&cfg.showPointLabels!==false;
-    var dotR=mobile?4.5:5.5;
-
-    (cfg.series||[]).forEach(function(ser){
-      if(!ser.points||ser.points.length===0) return;
-      var color=ser.color||"#1F4E78";
-      ser.points.forEach(function(p){
-        var cx=xMap(p.x), cy=yMap(p.y);
-        ctx.beginPath(); ctx.arc(cx,cy,dotR,0,Math.PI*2);
-        ctx.fillStyle=color; ctx.globalAlpha=0.85; ctx.fill(); ctx.globalAlpha=1;
-        ctx.lineWidth=1.5; ctx.strokeStyle="#fff"; ctx.stroke();
-        if(showLabels&&p.label){
-          ctx.fillStyle="#555"; ctx.font="10px "+FONT_STACK; ctx.textAlign="left";
-          ctx.fillText(p.label,cx+6,cy-8);
-        }
-      });
-    });
-
-    if(cfg.trend&&allPts.length>=3){
-      var reg=linreg(allPts);
-      if(reg){
-        var xa=xsc.min, xb=xsc.max;
-        ctx.save(); ctx.beginPath(); ctx.rect(x0,y0,x1-x0,y1-y0); ctx.clip();
-        ctx.strokeStyle="#D9534F"; ctx.lineWidth=1.8; ctx.setLineDash([7,5]);
-        ctx.beginPath();
-        ctx.moveTo(xMap(xa),yMap(reg.slope*xa+reg.intercept));
-        ctx.lineTo(xMap(xb),yMap(reg.slope*xb+reg.intercept));
-        ctx.stroke();
-        ctx.setLineDash([]); ctx.restore();
-
-        var eq="y = "+reg.slope.toFixed(mobile?3:4)+"x + "+reg.intercept.toFixed(2)+
-               "   R² = "+reg.r2.toFixed(3);
-        ctx.font=(mobile?10:11)+"px "+FONT_STACK;
-        var tw=ctx.measureText(eq).width, eqY=y0+4;
-        ctx.fillStyle="rgba(255,255,255,0.92)";
-        ctx.fillRect(x1-tw-10,eqY,tw+8,mobile?17:20);
-        ctx.strokeStyle="#e0e5ea"; ctx.lineWidth=1;
-        ctx.strokeRect(x1-tw-10,eqY,tw+8,mobile?17:20);
-        ctx.fillStyle="#444"; ctx.textAlign="left";
-        ctx.fillText(eq,x1-tw-6,eqY+(mobile?8:10));
-      }
+    const meta = document.createElement('div');
+    meta.className = 'text-[10px] mt-1 opacity-70 flex items-center gap-1 ' + (m.self ? 'justify-end' : '');
+    meta.textContent = fmtTime(m.ts);
+    if (m.self && m.status) {
+      const tick = document.createElement('span');
+      tick.textContent = m.status === 'read' ? '✓✓' : m.status === 'delivered' ? '✓' : '·';
+      if (m.status === 'read') tick.className = 'text-cyan-200';
+      meta.appendChild(tick);
     }
-
-    if((cfg.series||[]).length>1){
-      var lx=x0+10, ly=y0+14;
-      ctx.font=(mobile?10:11)+"px "+FONT_STACK;
-      (cfg.series||[]).forEach(function(ser,i){
-        if(!ser.points||ser.points.length===0) return;
-        var yy=ly+i*16;
-        ctx.beginPath(); ctx.arc(lx+4,yy,4,0,Math.PI*2);
-        ctx.fillStyle=ser.color||"#1F4E78"; ctx.fill();
-        ctx.fillStyle="#333"; ctx.textAlign="left"; ctx.fillText(ser.name,lx+12,yy);
-      });
+    if (m.pending) {
+      const pend = document.createElement('span');
+      pend.textContent = 'sending…';
+      pend.className = 'italic';
+      meta.appendChild(pend);
     }
+    bubble.appendChild(meta);
+
+    wrap.appendChild(bubble);
+    container.appendChild(wrap);
   }
+  maybeScrollToBottom();
+}
 
-  function barChart(canvas,cfg){
-    if(!canvas) return;
-    var s=setupCanvas(canvas), ctx=s.ctx, W=s.w, H=s.h;
-    var mobile=isMobile();
-    var cats=(cfg.categories||[]).filter(function(c){
-      return c.value!==null&&c.value!==undefined&&!isNaN(c.value);
-    });
-    if(cats.length===0){emptyChart(ctx,W,H,cfg.emptyText);return;}
+function maybeScrollToBottom() {
+  const el = $('messages');
+  const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  if (nearBottom) el.scrollTop = el.scrollHeight;
+}
 
-    var rotate=cats.some(function(c){return String(c.label).length>11;})||cats.length>5;
-    var m=mobile?{l:44,r:10,t:16,b:rotate?74:48}:{l:64,r:24,t:18,b:rotate?88:62};
-    var x0=m.l,y0=m.t,x1=W-m.r,y1=H-m.b;
-    var vals=cats.map(function(c){return c.value;});
-    var lo=Math.min.apply(null,vals), hi=Math.max.apply(null,vals);
-    var pad=(hi-lo)||Math.abs(hi)*0.1||1;
-    var yMin,yMax;
-    if(cfg.zeroBase){yMin=0;yMax=hi+pad*0.25;}
-    else{yMin=lo-pad*0.35;yMax=hi+pad*0.35;}
-    var ysc=niceScale(yMin,yMax,mobile?4:5);
-    function yMap(v){return y1-(v-ysc.min)/(ysc.max-ysc.min)*(y1-y0);}
+function renderTyping() {
+  const el = $('typing');
+  const names = Object.keys(S.typing);
+  if (!names.length) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  el.textContent = names.length === 1
+    ? `${names[0]} is typing…`
+    : `${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''} are typing…`;
+}
 
-    ctx.lineWidth=1; ctx.strokeStyle="#eceff3";
-    tickValues(ysc).forEach(function(t){var y=Math.round(yMap(t))+0.5;ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x1,y);ctx.stroke();});
-    ctx.strokeStyle="#9aa5b1";
-    ctx.beginPath(); ctx.moveTo(x0+0.5,y0); ctx.lineTo(x0+0.5,y1+0.5); ctx.lineTo(x1,y1+0.5); ctx.stroke();
+/* ==================================================================== *
+ *  SOCKET
+ * ==================================================================== */
+const socket = io(API_URL, {
+  autoConnect: false,
+  transports: ['websocket', 'polling'],
+  auth: (cb) => cb({ token: sessionStorage.getItem(TOKEN_KEY) || undefined }),
+  reconnection: true,
+  reconnectionAttempts: Infinity,
+  reconnectionDelay: 700,
+  reconnectionDelayMax: 5000,
+  timeout: 12_000,
+});
 
-    ctx.fillStyle="#444"; ctx.font=(mobile?10:11)+"px "+FONT_STACK;
-    ctx.textAlign="right";
-    tickValues(ysc).forEach(function(t){ctx.fillText(fmtNum(t),x0-5,yMap(t));});
-    ctx.fillStyle="#333"; ctx.font=(mobile?11:12)+"px "+FONT_STACK;
-    ctx.textAlign="center"; ctx.fillText(cfg.xLabel||"",(x0+x1)/2,H-(mobile?8:12));
-    ctx.save(); ctx.translate(mobile?12:15,(y0+y1)/2); ctx.rotate(-Math.PI/2);
-    ctx.textAlign="center"; ctx.fillText(cfg.yLabel||"",0,0); ctx.restore();
-
-    var band=(x1-x0)/cats.length;
-    var barW=Math.min(band*(mobile?0.72:0.62),mobile?60:90);
-    var showErr=cats.some(function(c){return c.sd&&c.sd>0;});
-    var baseY=y1;
-
-    cats.forEach(function(c,i){
-      var cx=x0+band*(i+0.5), yv=yMap(c.value), color=c.color||"#1F4E78";
-      ctx.fillStyle=color; ctx.globalAlpha=0.88;
-      ctx.fillRect(cx-barW/2,yv,barW,baseY-yv);
-      ctx.globalAlpha=1;
-      ctx.strokeStyle=color; ctx.lineWidth=1;
-      ctx.strokeRect(cx-barW/2+0.5,yv+0.5,barW-1,baseY-yv-1);
-
-      var topY=yv;
-      if(showErr&&c.sd>0){
-        var sdTop=Math.max(yMap(c.value+c.sd),y0), sdBot=Math.min(yMap(c.value-c.sd),y1);
-        ctx.strokeStyle="#333"; ctx.lineWidth=1.4;
-        ctx.beginPath();
-        ctx.moveTo(cx,sdTop); ctx.lineTo(cx,sdBot);
-        ctx.moveTo(cx-5,sdTop); ctx.lineTo(cx+5,sdTop);
-        ctx.moveTo(cx-5,sdBot); ctx.lineTo(cx+5,sdBot);
-        ctx.stroke();
-        topY=sdTop;
-      }
-
-      var txt=fmtNum(c.value);
-      if(showErr&&c.sd>0) txt+=" ±"+fmtNum(c.sd);
-      ctx.fillStyle="#1c1c1c";
-      ctx.font=(mobile?"600 10px ":"600 11px ")+FONT_STACK;
-      ctx.textAlign="center";
-      ctx.fillText(txt,cx,Math.max(topY-(mobile?8:10),y0+8));
-      ctx.font=(mobile?10:11)+"px "+FONT_STACK;
-
-      var label=c.label+(cfg.showN&&c.n?"  (n="+c.n+")":"");
-      ctx.fillStyle="#333";
-      if(rotate){
-        ctx.save(); ctx.translate(cx+2,y1+(mobile?6:10)); ctx.rotate(-Math.PI/6);
-        ctx.textAlign="right"; ctx.fillText(label,0,0); ctx.restore();
-      } else {
-        ctx.textAlign="center"; ctx.fillText(label,cx,y1+(mobile?12:16));
-      }
-    });
-
-    if(cfg.refLine!==undefined&&cfg.refLine>=ysc.min&&cfg.refLine<=ysc.max){
-      ctx.strokeStyle="#888"; ctx.setLineDash([6,4]); ctx.lineWidth=1.4;
-      var ry=yMap(cfg.refLine);
-      ctx.beginPath(); ctx.moveTo(x0,ry); ctx.lineTo(x1,ry); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle="#666"; ctx.font=(mobile?9.5:10.5)+"px "+FONT_STACK;
-      ctx.textAlign="right";
-      ctx.fillText("baseline = "+fmtNum(cfg.refLine),x1-4,ry-(mobile?6:9));
-    }
+/* ---------------- PoW ---------------- */
+async function solvePoW(nonce, difficulty) {
+  const target = '0'.repeat(difficulty);
+  const encoder = new TextEncoder();
+  for (let i = 0; i < 5_000_000; i++) {
+    const data = encoder.encode(`${nonce}:${i}`);
+    const buf = await crypto.subtle.digest('SHA-256', data);
+    const hex = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    if (hex.startsWith(target)) return i;
   }
+  throw new Error('PoW exhausted');
+}
 
-  /* ========== CHART RENDERERS ========== */
-  function renderSoftTemp(records){
-    var pts=[];
-    records.forEach(function(r){
-      if(r.softTemp!==null&&r.softMean!==null)
-        pts.push({x:r.softTemp,y:r.softMean,label:r.id});
-    });
-    scatterChart(document.getElementById("chart-soft-temp"),{
-      xLabel:"Softening temperature (°C)", yLabel:"Mean HRC",
-      trend:true,
-      series:[{name:"Softened specimens",color:"#2E9E5B",points:pts}],
-      emptyText:"Enter softening temperatures and hardness readings in Sheet 2."
-    });
+/* ---------------- Socket event handlers ---------------- */
+socket.on('connect', () => {
+  S.connected = true;
+  renderHome();
+});
+
+socket.on('disconnect', () => {
+  S.connected = false;
+  renderHome();
+  if (S.status === 'chatting') toast('Connection lost — reconnecting…', 'err');
+});
+
+socket.io.on('reconnect_attempt', () => { /* silent */ });
+
+socket.on('session:ready', async (data) => {
+  const prevToken = sessionStorage.getItem(TOKEN_KEY);
+  sessionStorage.setItem(TOKEN_KEY, data.token);
+  if (prevToken && prevToken !== data.token) {
+    // Server created a new identity — reset local state
+    S.status = 'idle';
+    S.chat = null;
+    S.messages = [];
+    S.typing = {};
   }
+  S.displayName = data.displayName;
+  S.ready = true;
+  $('retention-label').textContent = data.retentionMinutes;
 
-  function renderRehardTemp(records){
-    var pts=[];
-    records.forEach(function(r){
-      if(r.rehardTemp!==null&&r.rehardMean!==null)
-        pts.push({x:r.rehardTemp,y:r.rehardMean,label:r.id});
-    });
-    scatterChart(document.getElementById("chart-rehard-temp"),{
-      xLabel:"Re-hardening temperature (°C)", yLabel:"Mean HRC",
-      trend:true,
-      series:[{name:"Re-hardened specimens",color:"#D9534F",points:pts}],
-      emptyText:"Enter re-hardening temperatures and hardness readings in Sheet 3."
-    });
-  }
-
-  function renderStageBars(records){
-    var byStage={"As-cast":[], "Softened":[], "Re-hardened":[]};
-    records.forEach(function(r){
-      if(r.initHardness!==null) byStage["As-cast"].push(r.initHardness);
-      if(r.softMean!==null)     byStage["Softened"].push(r.softMean);
-      if(r.rehardMean!==null)   byStage["Re-hardened"].push(r.rehardMean);
-    });
-
-    var cats=["As-cast","Softened","Re-hardened"].map(function(st){
-      var a=byStage[st];
-      if(a.length===0) return null;
-      var mean=a.reduce(function(x,y){return x+y;},0)/a.length;
-      var sd=0;
-      if(a.length>1) sd=Math.sqrt(a.reduce(function(x,y){return x+Math.pow(y-mean,2);},0)/(a.length-1));
-      return {label:st,value:mean,sd:sd,n:a.length,color:STAGE_COLORS[st]};
-    }).filter(Boolean);
-
-    barChart(document.getElementById("chart-stage"),{
-      xLabel:"Treatment stage", yLabel:"Mean HRC",
-      categories:cats, showN:true, zeroBase:false,
-      emptyText:"Enter hardness readings in Sheets 1, 2 and 3."
-    });
-  }
-
-  function renderCoolingBars(records){
-    var groups=groupStats(
-      records.filter(function(r){return r.softCool&&r.softMean!==null;}),
-      function(r){return r.softCool;},
-      function(r){return r.softMean;}
-    ).sort(function(a,b){return b.value-a.value;});
-    groups.forEach(function(g,i){g.color=PALETTE[i%PALETTE.length];});
-
-    barChart(document.getElementById("chart-cooling"),{
-      xLabel:"Cooling condition", yLabel:"Mean HRC",
-      categories:groups, showN:true, zeroBase:false,
-      emptyText:"Record cooling conditions in Sheet 2 to compare."
-    });
-  }
-
-  function renderReductionBars(records){
-    var cats=records.filter(function(r){return r.softRed!==null;})
-      .sort(function(a,b){return a.id.localeCompare(b.id);})
-      .map(function(r){
-        return {label:r.id, value:r.softRed, sd:0, n:1, color:"#2E9E5B"};
-      });
-    barChart(document.getElementById("chart-reduction"),{
-      xLabel:"Specimen ID", yLabel:"% reduction",
-      categories:cats, zeroBase:true, refLine:0,
-      emptyText:"Enter hardness readings in Sheet 2 to compute % reduction."
-    });
-  }
-
-  function renderIncreaseBars(records){
-    var cats=records.filter(function(r){return r.rehardInc!==null;})
-      .sort(function(a,b){return a.id.localeCompare(b.id);})
-      .map(function(r){
-        return {label:r.id, value:r.rehardInc, sd:0, n:1, color:"#D9534F"};
-      });
-    barChart(document.getElementById("chart-increase"),{
-      xLabel:"Specimen ID", yLabel:"% increase",
-      categories:cats, zeroBase:true, refLine:0,
-      emptyText:"Enter hardness readings in Sheet 3 to compute % increase."
-    });
-  }
-
-  function renderComposition(records){
-    var pts=[];
-    records.forEach(function(r){
-      if(r.C!==null&&r.Si!==null&&r.initHardness!==null){
-        var ce=r.C+r.Si/3;
-        pts.push({x:ce,y:r.initHardness,label:r.id});
-      } else if(r.C!==null&&r.initHardness!==null){
-        pts.push({x:r.C,y:r.initHardness,label:r.id});
-      }
-    });
-    scatterChart(document.getElementById("chart-composition"),{
-      xLabel:"Carbon equivalent (CE)", yLabel:"Initial HRC",
-      trend:true,
-      series:[{name:"As-cast specimens",color:"#1F4E78",points:pts}],
-      emptyText:"Enter C, Si and initial hardness in Sheet 1."
-    });
-  }
-
-  function renderSampleBars(records){
-    var cats=records
-      .slice()
-      .sort(function(a,b){return a.id.localeCompare(b.id);})
-      .filter(function(r){
-        return r.initHardness!==null||r.softMean!==null||r.rehardMean!==null;
-      })
-      .map(function(r){
-        var value=r.rehardMean!==null?r.rehardMean:
-                  r.softMean!==null?r.softMean:r.initHardness;
-        return {label:r.id, value:value, sd:0, n:1,
-                color:STAGE_COLORS[r.stage]||"#1F4E78"};
-      });
-    barChart(document.getElementById("chart-samples"),{
-      xLabel:"Specimen ID", yLabel:"HRC",
-      categories:cats, zeroBase:false,
-      emptyText:"Enter hardness readings to plot every specimen."
-    });
-  }
-
-  function renderAllCharts(){
-    recalcAll();
-    var records;
-    try { records=allRecords(); }
-    catch(err){ console.error(err); records=[]; }
+  if (data.challenge) {
+    S.verified = false;
+    renderHome();
     try {
-      renderSoftTemp(records);
-      renderRehardTemp(records);
-      renderStageBars(records);
-      renderCoolingBars(records);
-      renderReductionBars(records);
-      renderIncreaseBars(records);
-      renderComposition(records);
-      renderSampleBars(records);
-    } catch(err){ console.error("Chart rendering error:",err); }
-  }
-
-  /* ========== EVENTS ========== */
-  var chartTimer=null;
-  function scheduleAll(){
-    recalcAll();
-    numberRows();
-    if(chartTimer) clearTimeout(chartTimer);
-    chartTimer=setTimeout(renderAllCharts,320);
-  }
-  document.addEventListener("input",function(e){
-    if(e.target.closest("table")) scheduleAll();
-  });
-  document.addEventListener("change",function(e){
-    if(e.target.closest("table")) scheduleAll();
-  });
-
-  var refreshBtn=document.getElementById("btn-refresh-charts");
-  if(refreshBtn) refreshBtn.addEventListener("click",function(){
-    numberRows();
-    renderAllCharts();
-  });
-
-  var resizeTimer=null;
-  function handleResize(){
-    if(resizeTimer) clearTimeout(resizeTimer);
-    resizeTimer=setTimeout(function(){
-      if(document.getElementById("panel-graphs").classList.contains("active"))
-        renderAllCharts();
-    },200);
-  }
-  window.addEventListener("resize",handleResize);
-  window.addEventListener("orientationchange",handleResize);
-
-  function tableToCSV(table){
-    var lines=[];
-    table.querySelectorAll("tr").forEach(function(tr){
-      var cells=Array.prototype.slice.call(tr.children).map(function(cell){
-        var f=cell.querySelector("input,select,textarea");
-        var v=f?f.value:cell.textContent;
-        v=String(v===null||v===undefined?"":v).trim();
-        return '"'+v.replace(/"/g,'""')+'"';
-      });
-      lines.push(cells.join(","));
-    });
-    return lines.join("\r\n");
-  }
-
-  document.getElementById("btn-export").addEventListener("click",function(){
-    var activePanel=document.querySelector(".panel.active");
-    var table=activePanel.querySelector("table");
-    if(!table){
-      alert("This tab has no table to export. Use Print / Save as PDF for the charts and formulas.");
-      return;
+      const answer = await solvePoW(data.challenge.nonce, data.challenge.difficulty);
+      socket.emit('challenge:solve', { answer });
+    } catch (e) {
+      toast('Anti-bot challenge failed', 'err');
     }
-    var csv="\uFEFF"+tableToCSV(table);
-    var blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
-    var url=URL.createObjectURL(blob);
-    var link=document.createElement("a");
-    link.href=url; link.download=(table.id||"data")+".csv";
-    document.body.appendChild(link); link.click(); document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  });
+  } else {
+    S.verified = true;
+    if (S.status === 'waiting') socket.emit('match:find');
+  }
+  renderHome();
+});
 
-  document.getElementById("btn-print").addEventListener("click",function(){window.print();});
-  window.addEventListener("beforeprint",function(){
-    var cur=document.querySelector(".panel.active");
-    var graphs=document.getElementById("panel-graphs");
-    var restore=null;
-    if(cur&&cur!==graphs&&graphs){restore=cur;cur.classList.remove("active");graphs.classList.add("active");}
-    numberRows();
-    renderAllCharts();
-    if(restore){graphs.classList.remove("active");restore.classList.add("active");}
-  });
+socket.on('challenge:ok', () => {
+  S.verified = true;
+  renderHome();
+  if (S.status === 'waiting') socket.emit('match:find');
+});
 
-  /* ========== INIT ========== */
-  numberRows();
-  recalcAll();
-  renderAllCharts();
-})();
+socket.on('match:waiting', () => {
+  S.status = 'waiting';
+  showScreen('waiting');
+});
+
+socket.on('match:cancelled', () => {
+  S.status = 'idle';
+  showScreen('home');
+});
+
+function enterChat(data) {
+  S.chat = {
+    chatId: data.chatId,
+    type: data.type,
+    code: data.code,
+    members: data.members,
+    expiresAt: data.expiresAt,
+    retentionMinutes: data.retentionMinutes,
+  };
+  S.messages = data.messages.map((m) => ({ ...m, pending: false }));
+  S.status = 'chatting';
+  S.typing = {};
+  Object.keys(typingTimers).forEach((k) => { clearTimeout(typingTimers[k]); delete typingTimers[k]; });
+  render();
+  if (data.type === 'room' && data.code) {
+    toast(`Joined room ${data.code}`, 'ok');
+  }
+}
+
+socket.on('match:found', enterChat);
+socket.on('room:joined', enterChat);
+socket.on('chat:state', enterChat);
+
+socket.on('chat:message', (msg) => {
+  if (!S.chat || msg.chatId !== S.chat.chatId) return;
+  if (S.messages.some((m) => m.id === msg.id)) return;
+  S.messages.push({ ...msg, pending: false });
+  renderMessages();
+  // Mark as read once visible
+  if (!msg.self && msg.type === 'text') {
+    socket.emit('msg:read', { chatId: S.chat.chatId, ids: [msg.id] });
+  }
+});
+
+socket.on('msg:ack', (data) => {
+  if (!S.chat || data.chatId !== S.chat.chatId) return;
+  const idx = S.messages.findIndex((m) => m.clientId && m.clientId === data.clientId);
+  if (idx === -1) return;
+  S.messages[idx] = {
+    ...S.messages[idx],
+    id: data.id,
+    ts: data.ts,
+    status: data.status,
+    pending: false,
+  };
+  renderMessages();
+});
+
+socket.on('msg:status', (data) => {
+  if (!S.chat || data.chatId !== S.chat.chatId) return;
+  S.messages = S.messages.map((m) => data.ids.includes(m.id) ? { ...m, status: data.status } : m);
+  renderMessages();
+});
+
+socket.on('chat:members', (data) => {
+  if (!S.chat || data.chatId !== S.chat.chatId) return;
+  S.chat.members = data.members;
+  renderChatHeader();
+});
+
+socket.on('chat:typing', (data) => {
+  if (!S.chat || data.chatId !== S.chat.chatId) return;
+  if (data.isTyping) {
+    S.typing[data.name] = Date.now();
+    clearTimeout(typingTimers[data.name]);
+    typingTimers[data.name] = setTimeout(() => {
+      delete S.typing[data.name];
+      renderTyping();
+    }, 3000);
+  } else {
+    delete S.typing[data.name];
+    clearTimeout(typingTimers[data.name]);
+  }
+  renderTyping();
+});
+
+socket.on('chat:peerLeft', (data) => {
+  if (!S.chat || data.chatId !== S.chat.chatId) return;
+  toast(`${data.name} disconnected. Waiting for them to return…`, 'info');
+  renderChatHeader();
+});
+
+socket.on('chat:peerBack', (data) => {
+  if (!S.chat || data.chatId !== S.chat.chatId) return;
+  toast(`${data.name} is back`, 'ok');
+});
+
+socket.on('chat:ended', (data) => {
+  if (!S.chat || data.chatId !== S.chat.chatId) return;
+  const reason = data.reason;
+  const messages = {
+    skipped: 'Chat ended',
+    blocked: 'Chat ended (blocked)',
+    peer_timeout: 'The other user did not return',
+    peer_left: 'The other user left',
+    room_expired: 'The room expired',
+    empty: 'The room is empty',
+  };
+  toast(messages[reason] || 'Chat ended', 'info');
+  S.chat = null;
+  S.messages = [];
+  S.typing = {};
+  S.status = 'idle';
+  render();
+});
+
+socket.on('chat:left', (data) => {
+  if (!S.chat || data.chatId !== S.chat.chatId) return;
+  S.chat = null;
+  S.messages = [];
+  S.typing = {};
+  S.status = 'idle';
+  render();
+});
+
+socket.on('profile:updated', (data) => {
+  S.displayName = data.displayName;
+  renderHome();
+  renderChatHeader();
+  toast('Name updated', 'ok');
+});
+
+socket.on('user:blocked', (data) => {
+  toast(`${data.name} blocked`, 'ok');
+});
+
+socket.on('report:submitted', () => {
+  toast('Report sent. Thank you.', 'ok');
+});
+
+socket.on('app:error', (data) => {
+  if (data.code === 'rate_limited') toast(data.message || 'Slow down', 'err');
+  else if (data.code === 'invalid_name') toast(data.message, 'err');
+  else if (data.code === 'name_taken') toast(data.message, 'err');
+  else if (data.code === 'room_not_found') toast(data.message, 'err');
+  else if (data.code === 'room_full') toast(data.message, 'err');
+  else if (data.code === 'invalid_code') toast(data.message, 'err');
+  else if (data.code === 'not_in_chat') { toast('That chat is no longer active', 'err'); S.status = 'idle'; render(); }
+  else toast(data.message || data.code, 'err');
+});
+
+socket.on('session:replaced', () => {
+  toast('This session was opened in another tab', 'err');
+  S.status = 'idle';
+  S.chat = null;
+  S.messages = [];
+  render();
+});
+
+/* ==================================================================== *
+ *  ACTIONS
+ * ==================================================================== */
+$('btn-find').addEventListener('click', () => socket.emit('match:find'));
+$('btn-cancel-search').addEventListener('click', () => socket.emit('match:cancel'));
+$('btn-room-create').addEventListener('click', () => socket.emit('room:create'));
+$('btn-next').addEventListener('click', () => socket.emit('match:next'));
+$('btn-end').addEventListener('click', () => socket.emit('chat:leave'));
+
+$('btn-room-join').addEventListener('click', () => {
+  openModal({
+    title: 'Join a room',
+    body: 'Enter the 6-character code shared by the room creator.',
+    fields: `<input id="modal-code-input" maxlength="6" autocomplete="off"
+      class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm uppercase tracking-widest outline-none focus:border-accent" placeholder="ABC234" />`,
+    confirmText: 'Join',
+    onConfirm: () => {
+      const code = $('modal-code-input')?.value?.trim().toUpperCase() || '';
+      if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) { toast('Invalid code', 'err'); return; }
+      socket.emit('room:join', { code });
+      closeModal();
+    },
+  });
+});
+
+$('btn-rename').addEventListener('click', () => {
+  openModal({
+    title: 'Change your display name',
+    body: '3–20 characters. Letters, numbers, spaces, or dashes.',
+    fields: `<input id="modal-rename-input" maxlength="20"
+      class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent" value="${esc(S.displayName)}" />`,
+    confirmText: 'Save',
+    onConfirm: () => {
+      const name = $('modal-rename-input')?.value?.trim();
+      if (!name) return;
+      socket.emit('profile:rename', { name });
+      closeModal();
+    },
+  });
+});
+
+$('btn-room-code').addEventListener('click', () => {
+  if (!S.chat?.code) return;
+  navigator.clipboard?.writeText(S.chat.code).then(() => toast('Room code copied', 'ok'));
+});
+
+$('btn-block').addEventListener('click', () => {
+  if (!S.chat) return;
+  socket.emit('user:block', { chatId: S.chat.chatId });
+});
+
+$('btn-report').addEventListener('click', () => {
+  if (!S.chat) return;
+  openModal({
+    title: 'Report this user',
+    body: 'Only the reported message excerpt and your reason are stored. Your identity is hashed.',
+    fields: `<textarea id="modal-report-input" rows="3" maxlength="200"
+      class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent"
+      placeholder="What happened?"></textarea>`,
+    confirmText: 'Send report',
+    onConfirm: () => {
+      const reason = $('modal-report-input')?.value?.trim();
+      if (!reason) { toast('Please describe the problem', 'err'); return; }
+      socket.emit('report:user', { chatId: S.chat.chatId, reason });
+      closeModal();
+    },
+  });
+});
+
+$('btn-emoji').addEventListener('click', () => {
+  const input = $('input');
+  const picker = document.createElement('div');
+  picker.className = 'fixed bottom-20 left-4 md:left-auto md:right-4 card p-2 grid grid-cols-6 gap-1 z-50';
+  for (const e of EMOJIS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'w-9 h-9 text-xl hover:bg-white/10 rounded-lg';
+    b.textContent = e;
+    b.addEventListener('click', () => {
+      insertAtCursor(input, e);
+      picker.remove();
+      input.focus();
+    });
+    picker.appendChild(b);
+  }
+  document.body.appendChild(picker);
+  const close = (ev) => {
+    if (!picker.contains(ev.target)) { picker.remove(); document.removeEventListener('click', close); }
+  };
+  setTimeout(() => document.addEventListener('click', close), 0);
+});
+
+function insertAtCursor(el, text) {
+  const start = el.selectionStart ?? el.value.length;
+  const end = el.selectionEnd ?? el.value.length;
+  el.value = el.value.slice(0, start) + text + el.value.slice(end);
+  el.selectionStart = el.selectionEnd = start + text.length;
+}
+
+/* ---------------- Composer ---------------- */
+const inputEl = $('input');
+let typingTimeout = null;
+
+inputEl.addEventListener('input', () => {
+  if (!S.chat) return;
+  // Auto-resize
+  inputEl.style.height = 'auto';
+  inputEl.style.height = Math.min(inputEl.scrollHeight, 128) + 'px';
+
+  socket.emit('typing', { chatId: S.chat.chatId, isTyping: true });
+  clearTimeout(typingTimeout);
+  typingTimeout = setTimeout(() => {
+    socket.emit('typing', { chatId: S.chat.chatId, isTyping: false });
+  }, 1500);
+});
+
+inputEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+
+$('composer').addEventListener('submit', (e) => {
+  e.preventDefault();
+  sendMessage();
+});
+
+function sendMessage() {
+  if (!S.chat) return;
+  const text = inputEl.value.trim();
+  if (!text) return;
+
+  const clientId = 'c_' + Math.random().toString(36).slice(2) + Date.now();
+  const optimistic = {
+    id: null,
+    clientId,
+    chatId: S.chat.chatId,
+    author: S.displayName,
+    self: true,
+    text,
+    ts: Date.now(),
+    type: 'text',
+    status: 'sent',
+    pending: true,
+  };
+  S.messages.push(optimistic);
+  renderMessages();
+
+  socket.emit('msg:send', { chatId: S.chat.chatId, text, clientId });
+  socket.emit('typing', { chatId: S.chat.chatId, isTyping: false });
+
+  inputEl.value = '';
+  inputEl.style.height = 'auto';
+  inputEl.focus();
+}
+
+/* ==================================================================== *
+ *  MODAL
+ * ==================================================================== */
+let modalOnConfirm = null;
+function openModal({ title, body, fields, confirmText = 'Confirm', onConfirm }) {
+  $('modal-title').textContent = title;
+  $('modal-body').textContent = body || '';
+  $('modal-fields').innerHTML = fields || '';
+  $('modal-confirm').textContent = confirmText;
+  modalOnConfirm = onConfirm;
+  show('modal');
+  const first = $('modal-fields').querySelector('input, textarea');
+  first?.focus();
+}
+function closeModal() {
+  hide('modal');
+  $('modal-fields').innerHTML = '';
+  modalOnConfirm = null;
+}
+$('modal-cancel').addEventListener('click', closeModal);
+$('modal-confirm').addEventListener('click', () => { modalOnConfirm?.(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+
+/* ==================================================================== *
+ *  ADMIN
+ * ==================================================================== */
+async function adminFetch(path, opts = {}) {
+  const token = localStorage.getItem('veil.admin') || '';
+  const res = await fetch(`${API_URL}${path}`, {
+    ...opts,
+    headers: { ...(opts.headers || {}), Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+async function adminLoad() {
+  try {
+    const [stats, reports] = await Promise.all([
+      adminFetch('/admin/stats'),
+      adminFetch('/admin/reports'),
+    ]);
+    hide('admin-login');
+    show('admin-panel');
+    renderAdminStats(stats);
+    renderAdminReports(reports.reports || []);
+  } catch (e) {
+    localStorage.removeItem('veil.admin');
+    show('admin-login');
+    hide('admin-panel');
+    $('admin-error').classList.remove('hidden');
+  }
+}
+
+function renderAdminStats(stats) {
+  const cards = [
+    ['Active users', stats.live.activeUsers],
+    ['Active chats', stats.live.activeDmSessions],
+    ['Active rooms', stats.live.activePrivateRooms],
+    ['Messages in memory', stats.live.messagesInMemory],
+    ['Total connections', stats.counters.connections],
+    ['Total messages', stats.counters.messages],
+    ['Rate-limited events', stats.counters.rateLimited],
+    ['Reports', stats.counters.reports],
+    ['Blocks', stats.counters.blocks],
+    ['Blocked relations', stats.live.blockedRelations],
+    ['Uptime', `${Math.floor(stats.system.uptimeSeconds / 60)}m`],
+    ['Database', stats.system.database],
+  ];
+  $('admin-stats').innerHTML = cards.map(([label, value]) => `
+    <div class="card p-4">
+      <div class="text-xs text-slate-400">${esc(label)}</div>
+      <div class="text-2xl font-semibold mt-1">${esc(String(value))}</div>
+    </div>
+  `).join('');
+}
+
+function renderAdminReports(reports) {
+  if (!reports.length) {
+    $('admin-reports').innerHTML = '<div class="p-6 text-center text-slate-500">No reports yet.</div>';
+    return;
+  }
+  $('admin-reports').innerHTML = reports.map((r) => `
+    <div class="p-4 border-b border-white/5 last:border-0">
+      <div class="flex items-center gap-2 mb-1">
+        <span class="px-2 py-0.5 rounded-full text-xs ${r.status === 'open' ? 'bg-red-500/20 text-red-300' : 'bg-slate-500/20 text-slate-300'}">${esc(r.status)}</span>
+        <span class="text-xs text-slate-500">${esc(r.chat_type)}${r.room_code ? ` · ${esc(r.room_code)}` : ''}</span>
+        <span class="text-xs text-slate-500 ml-auto">${esc(new Date(r.created_at).toLocaleString())}</span>
+      </div>
+      <div class="text-sm">${esc(r.reason)}</div>
+      ${r.excerpt && r.excerpt.length ? `<div class="mt-2 text-xs text-slate-500">${r.excerpt.map((e) => `<div>› ${esc(e.text)}</div>`).join('')}</div>` : ''}
+    </div>
+  `).join('');
+}
+
+$('admin-login-btn').addEventListener('click', () => {
+  const token = $('admin-token-input').value.trim();
+  if (!token) return;
+  localStorage.setItem('veil.admin', token);
+  adminLoad();
+});
+$('admin-refresh').addEventListener('click', adminLoad);
+
+/* ==================================================================== *
+ *  BOOT
+ * ==================================================================== */
+const isAdmin = new URLSearchParams(location.search).has('admin');
+
+if (isAdmin) {
+  showScreen('admin');
+  if (localStorage.getItem('veil.admin')) adminLoad();
+} else {
+  showScreen('home');
+  renderHome();
+  socket.connect();
+}
+
+// Periodic client-side purge of messages older than the retention window
+setInterval(() => {
+  if (!S.chat || !S.chat.retentionMinutes) return;
+  const cutoff = Date.now() - S.chat.retentionMinutes * 60_000;
+  const before = S.messages.length;
+  S.messages = S.messages.filter((m) => m.ts > cutoff || m.pending);
+  if (S.messages.length !== before) renderMessages();
+}, 30_000);
 </script>
-
 </body>
 </html>
