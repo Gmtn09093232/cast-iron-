@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#05060f" />
   <meta name="referrer" content="no-referrer" />
-  <title>Veil — Anonymous Chat</title>
-  <meta name="description" content="Anonymous, ephemeral chat. No sign-up, no names, no history." />
+  <title>Veil — Anonymous Male & Female Chat</title>
+  <meta name="description" content="Anonymous chat with opposite-gender matching." />
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -14,22 +14,17 @@
       theme: {
         extend: {
           colors: {
-            ink: { 950: '#05060f', 900: '#0a0c1b', 800: '#111428', 700: '#1a1e3a', 600: '#252a4d' },
-            accent: { DEFAULT: '#7c5cff', soft: '#9d86ff', cyan: '#22d3ee' },
+            ink: { 950:'#05060f', 900:'#0a0c1b', 800:'#111428', 700:'#1a1e3a', 600:'#252a4d' },
+            accent: { DEFAULT:'#7c5cff', soft:'#9d86ff', cyan:'#22d3ee' },
           },
           keyframes: {
-            fadeIn: { '0%': { opacity: 0, transform: 'translateY(6px)' }, '100%': { opacity: 1, transform: 'translateY(0)' } },
-            blip:   { '0%,100%': { opacity: 0.25 }, '50%': { opacity: 1 } },
+            fadeIn: { '0%':{opacity:0,transform:'translateY(6px)'}, '100%':{opacity:1,transform:'translateY(0)'} },
           },
-          animation: {
-            'fade-in': 'fadeIn .2s ease-out both',
-            blip: 'blip 1.2s ease-in-out infinite',
-          },
+          animation: { 'fade-in':'fadeIn .2s ease-out both' },
         },
       },
     };
   </script>
-
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
 
   <style>
@@ -37,8 +32,8 @@
     body {
       background-color: #05060f;
       background-image:
-        radial-gradient(1000px 600px at 15% -10%, rgba(124, 92, 255, 0.18), transparent 60%),
-        radial-gradient(800px 500px at 100% 0%, rgba(34, 211, 238, 0.12), transparent 55%);
+        radial-gradient(1000px 600px at 15% -10%, rgba(124,92,255,0.18), transparent 60%),
+        radial-gradient(800px 500px at 100% 0%, rgba(34,211,238,0.12), transparent 55%);
       background-attachment: fixed;
     }
     .safe-bottom { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
@@ -49,63 +44,157 @@
     .spinner { animation: spin 1s linear infinite; }
   </style>
 </head>
-
 <body class="text-slate-200 antialiased min-h-screen">
 
 <!-- ===== TOASTS ===== -->
 <div id="toasts" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none"></div>
 
-<!-- ===== HOME ===== -->
-<section id="screen-home" class="min-h-screen flex flex-col">
-  <header class="safe-top px-6 py-5 flex items-center justify-between">
+<!-- ===== AUTH ===== -->
+<section id="screen-auth" class="min-h-screen flex items-center justify-center px-4 py-10">
+  <div class="w-full max-w-md">
+    <div class="text-center mb-6">
+      <div class="w-12 h-12 rounded-2xl bg-accent grid place-items-center mx-auto shadow-[0_0_40px_-10px_rgba(124,92,255,0.55)]">
+        <span class="text-white font-bold text-xl">V</span>
+      </div>
+      <h1 class="text-2xl font-semibold mt-3">Veil</h1>
+      <p class="text-sm text-slate-400 mt-1">Anonymous chat. Opposite-gender matching.</p>
+    </div>
+
+    <div class="card p-6">
+      <div class="flex mb-5 bg-ink-800 rounded-xl p-1">
+        <button id="tab-login" class="flex-1 py-2 rounded-lg text-sm font-medium bg-accent text-white">Sign in</button>
+        <button id="tab-register" class="flex-1 py-2 rounded-lg text-sm font-medium text-slate-400">Create account</button>
+      </div>
+
+      <!-- Login form -->
+      <form id="form-login" class="space-y-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Username</label>
+          <input id="login-username" type="text" autocomplete="username" required
+            class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Password</label>
+          <input id="login-password" type="password" autocomplete="current-password" required
+            class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30" />
+        </div>
+        <button type="submit" class="btn-primary w-full py-2.5">Sign in</button>
+      </form>
+
+      <!-- Register form -->
+      <form id="form-register" class="hidden space-y-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Username</label>
+          <input id="reg-username" type="text" autocomplete="username" required
+            placeholder="3–20 chars, letters, numbers, _ or -"
+            class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30" />
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Gender</label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="cursor-pointer">
+              <input type="radio" name="gender" value="male" class="peer sr-only" />
+              <div class="rounded-xl border border-white/10 bg-ink-800 px-3 py-2.5 text-center text-sm peer-checked:border-accent peer-checked:bg-accent/20 peer-checked:text-accent-soft transition">
+                ♂ Male
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="gender" value="female" class="peer sr-only" />
+              <div class="rounded-xl border border-white/10 bg-ink-800 px-3 py-2.5 text-center text-sm peer-checked:border-accent peer-checked:bg-accent/20 peer-checked:text-accent-soft transition">
+                ♀ Female
+              </div>
+            </label>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-1">Only two options are available. Matching is strictly opposite-gender.</p>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Password</label>
+          <input id="reg-password" type="password" autocomplete="new-password" required
+            minlength="6" placeholder="At least 6 characters"
+            class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Confirm password</label>
+          <input id="reg-confirm" type="password" autocomplete="new-password" required
+            class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30" />
+        </div>
+        <button type="submit" class="btn-primary w-full py-2.5">Create account</button>
+      </form>
+
+      <p class="text-[11px] text-slate-500 leading-relaxed mt-4">
+        <strong class="text-slate-400">Privacy note:</strong> your username is used only to sign in — it is never shown to
+        chat partners. Each user is assigned a random anonymous name like <span class="text-accent-soft">Blue Eagle</span>
+        or <span class="text-accent-soft">Silent Wolf</span>. The server records technical metadata (connection times,
+        IP addresses for abuse prevention, error logs). Complete anonymity is not guaranteed.
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- ===== DASHBOARD ===== -->
+<section id="screen-dashboard" class="hidden min-h-screen flex flex-col">
+  <header class="safe-top px-6 py-4 flex items-center justify-between border-b border-white/10 bg-ink-900/60 backdrop-blur-xl">
     <div class="flex items-center gap-3">
-      <div class="w-10 h-10 rounded-xl bg-accent grid place-items-center shadow-[0_0_40px_-10px_rgba(124,92,255,0.55)]">
-        <span class="text-white font-bold text-lg">V</span>
+      <div class="w-9 h-9 rounded-xl bg-accent grid place-items-center">
+        <span class="text-white font-bold">V</span>
       </div>
       <div>
-        <h1 class="text-xl font-semibold tracking-tight">Veil</h1>
-        <p class="text-xs text-slate-400" id="home-tagline">Anonymous chat. No account. No history.</p>
+        <div class="font-semibold leading-tight">Veil</div>
+        <div class="text-xs text-slate-400" id="dash-status">Online</div>
       </div>
     </div>
-    <div class="flex items-center gap-2">
-      <span id="conn-dot-home" class="w-2.5 h-2.5 rounded-full bg-slate-600"></span>
-      <span id="conn-text-home" class="text-xs text-slate-400">Connecting…</span>
-    </div>
+    <button id="btn-logout" class="btn-ghost !px-3 !py-2 text-xs">Logout</button>
   </header>
 
-  <main class="flex-1 px-6 pb-10 max-w-2xl w-full mx-auto">
-    <div class="card p-6 md:p-8 mt-4">
-      <div class="flex items-center gap-3 mb-2">
-        <span class="text-sm text-slate-400">You are</span>
-        <span id="home-name" class="px-3 py-1 rounded-full bg-accent/20 text-accent-soft text-sm font-medium">…</span>
-        <button id="btn-rename" class="ml-auto text-xs text-slate-400 hover:text-slate-200 underline-offset-2 hover:underline">Rename</button>
-      </div>
-      <p class="text-xs text-slate-500 mb-6">
-        Others see only this random name. You never share your real identity, IP address or device details.
-      </p>
-
-      <div class="grid gap-3">
-        <button id="btn-find" class="btn-primary w-full py-3 text-base" disabled>Find Random Stranger</button>
-        <div class="grid grid-cols-2 gap-3">
-          <button id="btn-room-create" class="btn-ghost py-3" disabled>Create Private Room</button>
-          <button id="btn-room-join"   class="btn-ghost py-3" disabled>Join Room</button>
+  <main class="flex-1 px-4 md:px-6 py-6 max-w-2xl w-full mx-auto space-y-4">
+    <div class="card p-6">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-xs text-slate-400 mb-1">Your anonymous name</div>
+          <div class="text-2xl font-semibold truncate" id="dash-name">—</div>
+          <div class="flex items-center gap-2 mt-2">
+            <span id="dash-gender" class="px-2 py-0.5 rounded-full text-xs font-medium">—</span>
+            <span class="text-xs text-slate-500">@{username}</span>
+          </div>
         </div>
+        <button id="btn-rename" class="btn-ghost !px-3 !py-2 text-xs">Rename</button>
       </div>
     </div>
 
-    <div class="card p-6 mt-4">
-      <h3 class="text-sm font-semibold text-slate-200 mb-2">Your privacy, explained</h3>
-      <p class="text-xs text-slate-400 leading-relaxed">
-        You are assigned a random name like <span class="text-accent-soft">Shadow-7392</span>. We never ask for your name,
-        email or phone number. Messages live only in server memory and are deleted automatically
-        (<span id="retention-label">60</span> minutes by default). Other users never see your identity,
-        IP address or device details.
+    <div class="grid grid-cols-3 gap-3">
+      <div class="card p-4">
+        <div class="text-xs text-slate-400">Status</div>
+        <div class="text-lg font-semibold mt-1" id="dash-current-status">Online</div>
+      </div>
+      <div class="card p-4">
+        <div class="text-xs text-slate-400">Chats this session</div>
+        <div class="text-lg font-semibold mt-1" id="dash-chats">0</div>
+      </div>
+      <div class="card p-4">
+        <div class="text-xs text-slate-400">Looking for</div>
+        <div class="text-lg font-semibold mt-1" id="dash-match-gender">—</div>
+      </div>
+    </div>
+
+    <div class="card p-6 text-center">
+      <p class="text-sm text-slate-400 mb-4">Start an anonymous chat with an opposite-gender stranger.</p>
+      <button id="btn-find" class="btn-primary w-full py-3 text-base" disabled>FIND</button>
+      <p class="text-[11px] text-slate-500 mt-3">
+        Matching is enforced by the server based on your registered gender. You will never be matched with the same gender.
       </p>
-      <p class="text-xs text-slate-500 leading-relaxed mt-3">
-        <strong class="text-slate-400">Honest limits:</strong> the platform operator and infrastructure providers
-        (hosting, CDN, database) may still process technical metadata such as connection times, IP addresses
-        for abuse prevention, and error logs. This is not a guarantee of complete anonymity.
-      </p>
+    </div>
+
+    <div class="card p-6">
+      <h3 class="text-sm font-semibold text-slate-200 mb-2">What the server records</h3>
+      <ul class="text-xs text-slate-400 space-y-1 leading-relaxed">
+        <li>• Your username, hashed password, gender and anonymous display name.</li>
+        <li>• Reports you submit (reporter, reported, reason, and any message excerpts you selected).</li>
+        <li>• Block events (blocker and blocked IDs).</li>
+        <li>• Technical metadata: connection times, IP addresses (for abuse prevention), and error logs.</li>
+        <li>• Messages exist only in memory and are deleted automatically after the retention period.</li>
+      </ul>
     </div>
   </main>
 </section>
@@ -114,15 +203,15 @@
 <section id="screen-waiting" class="hidden min-h-screen flex items-center justify-center px-6">
   <div class="card p-8 text-center max-w-sm w-full">
     <div class="spinner w-10 h-10 mx-auto mb-4 rounded-full border-2 border-accent border-t-transparent"></div>
-    <h2 class="text-lg font-semibold">Looking for someone…</h2>
-    <p class="text-sm text-slate-400 mt-2">You will be connected as soon as another person joins the queue.</p>
+    <h2 class="text-lg font-semibold">Looking for a partner…</h2>
+    <p class="text-sm text-slate-400 mt-2" id="waiting-hint">Waiting for an opposite-gender user to join the queue.</p>
     <button id="btn-cancel-search" class="btn-ghost mt-6 w-full">Cancel</button>
   </div>
 </section>
 
 <!-- ===== CHAT ===== -->
 <section id="screen-chat" class="hidden h-screen flex flex-col" style="height:100dvh">
-  <header class="safe-top border-b border-white/10 bg-ink-900/70 backdrop-blur-xl px-4 py-3 flex items-center gap-3">
+  <header class="safe-top border-b border-white/10 bg-ink-900/70 backdrop-blur-xl px-3 md:px-4 py-3 flex items-center gap-3">
     <div class="w-9 h-9 rounded-full bg-accent/30 grid place-items-center text-accent-soft font-semibold text-sm" id="peer-avatar">?</div>
     <div class="min-w-0 flex-1">
       <div class="flex items-center gap-2">
@@ -132,28 +221,26 @@
       <div id="peer-status" class="text-xs text-slate-400 truncate">Online</div>
     </div>
     <div class="flex items-center gap-1">
-      <button id="btn-room-code" class="hidden btn-ghost !px-3 !py-2 text-xs">CODE</button>
-      <button id="btn-next" class="btn-ghost !px-3 !py-2 text-xs">Next</button>
-      <button id="btn-report" class="btn-ghost !px-3 !py-2 text-xs">Report</button>
-      <button id="btn-block" class="btn-danger !px-3 !py-2 text-xs">Block</button>
-      <button id="btn-end" class="btn-danger !px-3 !py-2 text-xs">End</button>
+      <button id="btn-next" class="btn-ghost !px-2.5 !py-2 text-xs">Next</button>
+      <button id="btn-report" class="btn-ghost !px-2.5 !py-2 text-xs">Report</button>
+      <button id="btn-block" class="btn-danger !px-2.5 !py-2 text-xs">Block</button>
+      <button id="btn-end" class="btn-danger !px-2.5 !py-2 text-xs">End</button>
     </div>
   </header>
 
   <div id="messages" class="flex-1 overflow-y-auto scrollbar-thin px-3 md:px-6 py-4 space-y-3"></div>
-
   <div id="typing" class="hidden px-4 pb-1 text-xs text-slate-400"></div>
 
   <form id="composer" class="safe-bottom border-t border-white/10 bg-ink-900/70 backdrop-blur-xl px-3 py-2 flex items-end gap-2">
     <button type="button" id="btn-emoji" class="btn-ghost !px-3 !py-2" title="Emoji">😀</button>
     <textarea id="input" rows="1" maxlength="1000" placeholder="Type a message…"
       class="flex-1 resize-none bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30 max-h-32"></textarea>
-    <button type="submit" id="btn-send" class="btn-primary !px-4 !py-2">Send</button>
+    <button type="submit" class="btn-primary !px-4 !py-2">Send</button>
   </form>
 </section>
 
 <!-- ===== ADMIN ===== -->
-<section id="screen-admin" class="hidden min-h-screen p-6 max-w-5xl mx-auto">
+<section id="screen-admin" class="hidden min-h-screen p-6 max-w-6xl mx-auto">
   <div class="flex items-center justify-between mb-6">
     <h1 class="text-xl font-semibold">Admin dashboard</h1>
     <a href="/" class="text-sm text-slate-400 hover:text-slate-200">← Back</a>
@@ -162,23 +249,31 @@
   <div id="admin-login" class="card p-6 max-w-md">
     <label class="block text-sm text-slate-400 mb-2">Admin token</label>
     <input id="admin-token-input" type="password" autocomplete="off"
-      class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent" />
+      class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent" />
     <button id="admin-login-btn" class="btn-primary w-full mt-4">Sign in</button>
     <p id="admin-error" class="hidden text-sm text-red-400 mt-3">Invalid token</p>
   </div>
 
-  <div id="admin-panel" class="hidden">
-    <div class="flex items-center justify-between mb-4">
+  <div id="admin-panel" class="hidden space-y-6">
+    <div class="flex items-center justify-between">
       <h2 class="text-lg font-semibold">Overview</h2>
       <button id="admin-refresh" class="btn-ghost text-sm">Refresh</button>
     </div>
     <div id="admin-stats" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
-    <h2 class="text-lg font-semibold mt-8 mb-3">Reports</h2>
-    <div id="admin-reports" class="card overflow-hidden"></div>
+
+    <div>
+      <h2 class="text-lg font-semibold mb-3">Reports</h2>
+      <div id="admin-reports" class="card overflow-hidden"></div>
+    </div>
+
+    <div>
+      <h2 class="text-lg font-semibold mb-3">Users</h2>
+      <div id="admin-users" class="card overflow-hidden"></div>
+    </div>
   </div>
 </section>
 
-<!-- ===== MODALS ===== -->
+<!-- ===== MODAL ===== -->
 <div id="modal" class="hidden fixed inset-0 z-[90] bg-black/70 backdrop-blur-sm grid place-items-center p-4">
   <div class="card p-6 w-full max-w-sm">
     <h3 id="modal-title" class="text-lg font-semibold mb-2">Title</h3>
@@ -195,7 +290,6 @@
 /* ==================================================================== *
  *  CONFIG
  * ==================================================================== */
-// EDIT THIS for production — or serve this file from the same origin as the backend.
 const API_URL = window.__API_URL__ || (location.hostname === 'localhost' || location.hostname === '127.0.0.1'
   ? `${location.protocol}//${location.hostname}:4000`
   : location.origin);
@@ -207,16 +301,15 @@ const EMOJIS = ['😀','😂','😍','🥺','😎','🤔','😅','😭','😡','
  *  STATE
  * ==================================================================== */
 const S = {
+  token: localStorage.getItem(TOKEN_KEY) || null,
+  user: null,             // { id, username, gender, displayName, matchGender }
   connected: false,
   ready: false,
-  verified: false,
-  displayName: '',
-  status: 'idle',          // idle | waiting | chatting
-  chat: null,              // { chatId, type, code, members, expiresAt, retentionMinutes }
+  status: 'idle',         // idle | waiting | chatting
+  chat: null,             // { chatId, members, retentionMinutes }
   messages: [],
-  typing: {},              // name -> timestamp
-  pending: new Map(),      // clientId -> message (optimistic)
-  renaming: false,
+  typing: {},
+  chatsThisSession: 0,
 };
 const typingTimers = {};
 
@@ -224,22 +317,18 @@ const typingTimers = {};
  *  DOM HELPERS
  * ==================================================================== */
 const $ = (id) => document.getElementById(id);
-const show = (id) => { const el = $(id); if (el) el.classList.remove('hidden'); };
-const hide = (id) => { const el = $(id); if (el) el.classList.add('hidden'); };
+const show = (id) => $(id)?.classList.remove('hidden');
+const hide = (id) => $(id)?.classList.add('hidden');
 
 function esc(str) {
   return String(str)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 function fmtTime(ts) {
-  const d = new Date(ts);
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-/* ==================================================================== *
- *  TOASTS
- * ==================================================================== */
 function toast(message, kind = 'info') {
   const colors = {
     info: 'bg-ink-800 border-white/10 text-slate-200',
@@ -258,100 +347,349 @@ function toast(message, kind = 'info') {
  *  SCREENS
  * ==================================================================== */
 function showScreen(name) {
-  ['home', 'waiting', 'chat', 'admin'].forEach((n) => hide(`screen-${n}`));
+  ['auth','dashboard','waiting','chat','admin'].forEach((n) => hide(`screen-${n}`));
   show(`screen-${name}`);
 }
 
 function render() {
-  if (S.status === 'idle') showScreen('home');
-  else if (S.status === 'waiting') showScreen('waiting');
-  else if (S.status === 'chatting') { showScreen('chat'); renderChatHeader(); renderMessages(); }
+  if (!S.user) { showScreen('auth'); return; }
+  if (S.status === 'waiting') { showScreen('waiting'); return; }
+  if (S.status === 'chatting') {
+    showScreen('chat');
+    renderChatHeader();
+    renderMessages();
+    return;
+  }
+  showScreen('dashboard');
+  renderDashboard();
+}
+
+function renderDashboard() {
+  if (!S.user) return;
+  $('dash-name').textContent = S.user.displayName || '—';
+  $('dash-gender').textContent = S.user.gender === 'male' ? '♂ Male' : '♀ Female';
+  $('dash-gender').className = 'px-2 py-0.5 rounded-full text-xs font-medium ' +
+    (S.user.gender === 'male' ? 'bg-blue-500/20 text-blue-300' : 'bg-pink-500/20 text-pink-300');
+  document.querySelectorAll('.username-display').forEach((el) => { el.textContent = `@${S.user.username}`; });
+  const userSpan = document.querySelector('#screen-dashboard .text-xs.text-slate-500');
+  if (userSpan) userSpan.textContent = `@${S.user.username}`;
+
+  $('dash-current-status').textContent = S.connected ? 'Online' : 'Offline';
+  $('dash-chats').textContent = String(S.chatsThisSession);
+  $('dash-match-gender').textContent = S.user.matchGender === 'female' ? 'Female' : 'Male';
+  $('btn-find').textContent = S.user.matchGender === 'female' ? 'FIND FEMALE' : 'FIND MALE';
+  $('btn-find').disabled = !S.connected || !S.ready;
+  $('dash-status').textContent = S.connected ? 'Online' : 'Reconnecting…';
 }
 
 /* ==================================================================== *
- *  HOME STATE
+ *  AUTH
  * ==================================================================== */
-function renderHome() {
-  $('home-name').textContent = S.displayName || '…';
-  const dot = $('conn-dot-home');
-  const txt = $('conn-text-home');
-  if (S.connected) { dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400'; txt.textContent = 'Connected'; }
-  else { dot.className = 'w-2.5 h-2.5 rounded-full bg-slate-600'; txt.textContent = 'Connecting…'; }
+$('tab-login').addEventListener('click', () => {
+  $('tab-login').className = 'flex-1 py-2 rounded-lg text-sm font-medium bg-accent text-white';
+  $('tab-register').className = 'flex-1 py-2 rounded-lg text-sm font-medium text-slate-400';
+  show('form-login'); hide('form-register');
+});
+$('tab-register').addEventListener('click', () => {
+  $('tab-register').className = 'flex-1 py-2 rounded-lg text-sm font-medium bg-accent text-white';
+  $('tab-login').className = 'flex-1 py-2 rounded-lg text-sm font-medium text-slate-400';
+  hide('form-login'); show('form-register');
+});
 
-  const ready = S.connected && S.ready && S.verified;
-  $('btn-find').disabled = !ready;
-  $('btn-room-create').disabled = !ready;
-  $('btn-room-join').disabled = !ready;
+$('form-login').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const username = $('login-username').value.trim();
+  const password = $('login-password').value;
+  try {
+    const res = await fetch(`${API_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    const data = await res.json();
+    if (!res.ok) { toast(data.message || data.error || 'Login failed', 'err'); return; }
+    onAuthSuccess(data);
+  } catch { toast('Network error', 'err'); }
+});
+
+$('form-register').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const username = $('reg-username').value.trim();
+  const genderEl = document.querySelector('input[name="gender"]:checked');
+  const gender = genderEl?.value || '';
+  const password = $('reg-password').value;
+  const confirmPassword = $('reg-confirm').value;
+  if (!gender) { toast('Please choose a gender', 'err'); return; }
+  if (password !== confirmPassword) { toast('Passwords do not match', 'err'); return; }
+  try {
+    const res = await fetch(`${API_URL}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, gender, password, confirmPassword }),
+    });
+    const data = await res.json();
+    if (!res.ok) { toast(data.message || data.error || 'Registration failed', 'err'); return; }
+    onAuthSuccess(data);
+  } catch { toast('Network error', 'err'); }
+});
+
+function onAuthSuccess(data) {
+  S.token = data.token;
+  S.user = data.user;
+  localStorage.setItem(TOKEN_KEY, S.token);
+  connectSocket();
+  render();
+}
+
+$('btn-logout').addEventListener('click', async () => {
+  try {
+    if (S.token) {
+      await fetch(`${API_URL}/auth/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${S.token}` },
+      });
+    }
+  } catch { /* ignore */ }
+  S.token = null; S.user = null; S.chat = null; S.messages = []; S.status = 'idle';
+  localStorage.removeItem(TOKEN_KEY);
+  if (socket) { socket.disconnect(); }
+  render();
+});
+
+$('btn-rename').addEventListener('click', () => {
+  openModal({
+    title: 'Change your anonymous name',
+    body: 'This is what chat partners see. 2–30 characters.',
+    fields: `<input id="modal-name-input" maxlength="30"
+      class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent"
+      value="${esc(S.user?.displayName || '')}" />`,
+    confirmText: 'Save',
+    onConfirm: async () => {
+      const name = $('modal-name-input')?.value?.trim();
+      if (!name) return;
+      try {
+        const res = await fetch(`${API_URL}/auth/profile`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${S.token}` },
+          body: JSON.stringify({ displayName: name }),
+        });
+        const data = await res.json();
+        if (!res.ok) { toast(data.message || 'Update failed', 'err'); return; }
+        S.user.displayName = data.displayName;
+        renderDashboard();
+        closeModal();
+        toast('Name updated', 'ok');
+      } catch { toast('Network error', 'err'); }
+    },
+  });
+});
+
+/* ==================================================================== *
+ *  SOCKET
+ * ==================================================================== */
+let socket = null;
+
+function connectSocket() {
+  if (socket) { socket.disconnect(); socket = null; }
+  socket = io(API_URL, {
+    autoConnect: true,
+    transports: ['websocket', 'polling'],
+    auth: { token: S.token },
+    reconnection: true,
+    reconnectionAttempts: Infinity,
+    reconnectionDelay: 700,
+    reconnectionDelayMax: 5000,
+    timeout: 12_000,
+  });
+
+  socket.on('connect', () => { S.connected = true; renderDashboard(); });
+
+  socket.on('connect_error', (err) => {
+    S.connected = false;
+    const msg = err?.message || 'Connection failed';
+    if (msg === 'unauthorized' || msg === 'session_expired') {
+      toast('Session expired. Please sign in again.', 'err');
+      S.token = null; S.user = null; localStorage.removeItem(TOKEN_KEY);
+      render();
+    } else if (msg === 'suspended') {
+      toast('This account has been suspended.', 'err');
+      S.token = null; S.user = null; localStorage.removeItem(TOKEN_KEY);
+      render();
+    } else {
+      renderDashboard();
+    }
+  });
+
+  socket.on('disconnect', () => {
+    S.connected = false;
+    renderDashboard();
+    if (S.status === 'chatting') toast('Connection lost — reconnecting…', 'err');
+  });
+
+  socket.on('session:ready', (data) => {
+    S.ready = true;
+    S.user.displayName = data.displayName;
+    S.user.gender = data.gender;
+    S.user.matchGender = data.matchGender;
+    renderDashboard();
+    if (S.status === 'waiting') socket.emit('match:find');
+  });
+
+  socket.on('session:replaced', () => {
+    toast('This account is open in another tab. Disconnecting here.', 'err');
+    S.token = null; S.user = null; S.chat = null; S.messages = []; S.status = 'idle';
+    localStorage.removeItem(TOKEN_KEY);
+    render();
+  });
+
+  socket.on('session:revoked', (data) => {
+    toast(data?.reason === 'suspended' ? 'Account suspended.' : 'Session ended.', 'err');
+    S.token = null; S.user = null; S.chat = null; S.messages = []; S.status = 'idle';
+    localStorage.removeItem(TOKEN_KEY);
+    render();
+  });
+
+  socket.on('profile:updated', (data) => {
+    S.user.displayName = data.displayName;
+    renderDashboard();
+    if (S.chat) renderChatHeader();
+  });
+
+  socket.on('match:waiting', () => { S.status = 'waiting'; showScreen('waiting'); });
+  socket.on('match:cancelled', () => { S.status = 'idle'; render(); });
+
+  socket.on('match:found', enterChat);
+  socket.on('chat:state', enterChat);
+
+  socket.on('chat:message', (msg) => {
+    if (!S.chat || msg.chatId !== S.chat.chatId) return;
+    if (S.messages.some((m) => m.id === msg.id)) return;
+    S.messages.push({ ...msg, pending: false });
+    renderMessages();
+    if (!msg.self && msg.type === 'text') {
+      socket.emit('msg:read', { chatId: S.chat.chatId, ids: [msg.id] });
+    }
+  });
+
+  socket.on('msg:ack', (data) => {
+    if (!S.chat || data.chatId !== S.chat.chatId) return;
+    const idx = S.messages.findIndex((m) => m.clientId && m.clientId === data.clientId);
+    if (idx === -1) return;
+    S.messages[idx] = { ...S.messages[idx], id: data.id, ts: data.ts, status: data.status, pending: false };
+    renderMessages();
+  });
+
+  socket.on('msg:status', (data) => {
+    if (!S.chat || data.chatId !== S.chat.chatId) return;
+    S.messages = S.messages.map((m) => data.ids.includes(m.id) ? { ...m, status: data.status } : m);
+    renderMessages();
+  });
+
+  socket.on('chat:members', (data) => {
+    if (!S.chat || data.chatId !== S.chat.chatId) return;
+    S.chat.members = data.members;
+    renderChatHeader();
+  });
+
+  socket.on('chat:typing', (data) => {
+    if (!S.chat || data.chatId !== S.chat.chatId) return;
+    if (data.isTyping) {
+      S.typing[data.name] = Date.now();
+      clearTimeout(typingTimers[data.name]);
+      typingTimers[data.name] = setTimeout(() => { delete S.typing[data.name]; renderTyping(); }, 3000);
+    } else {
+      delete S.typing[data.name];
+      clearTimeout(typingTimers[data.name]);
+    }
+    renderTyping();
+  });
+
+  socket.on('chat:peerLeft', (data) => {
+    if (!S.chat || data.chatId !== S.chat.chatId) return;
+    toast(`${data.name} disconnected. Waiting for them…`, 'info');
+    renderChatHeader();
+  });
+
+  socket.on('chat:peerBack', (data) => {
+    if (!S.chat || data.chatId !== S.chat.chatId) return;
+    toast(`${data.name} is back`, 'ok');
+  });
+
+  socket.on('chat:ended', (data) => {
+    if (!S.chat || data.chatId !== S.chat.chatId) return;
+    const messages = {
+      skipped: 'Chat ended', blocked: 'Chat ended (blocked)',
+      peer_timeout: 'The other user did not return',
+      peer_left: 'The other user left', empty: 'Chat ended',
+    };
+    toast(messages[data.reason] || 'Chat ended', 'info');
+    S.chat = null; S.messages = []; S.typing = {}; S.status = 'idle';
+    S.chatsThisSession++;
+    render();
+  });
+
+  socket.on('chat:left', () => {
+    S.chat = null; S.messages = []; S.typing = {}; S.status = 'idle';
+    S.chatsThisSession++;
+    render();
+  });
+
+  socket.on('user:blocked', (data) => toast(`${data.name} blocked`, 'ok'));
+  socket.on('report:submitted', () => toast('Report sent. Thank you.', 'ok'));
+
+  socket.on('app:error', (data) => {
+    const known = {
+      rate_limited: 'Slow down a bit.',
+      not_in_chat: 'That chat is no longer active.',
+      invalid_report: data.message || 'Invalid report.',
+      block_failed: data.message || 'Could not block.',
+    };
+    toast(known[data.code] || data.message || data.code, 'err');
+    if (data.code === 'not_in_chat') { S.chat = null; S.messages = []; S.status = 'idle'; render(); }
+  });
 }
 
 /* ==================================================================== *
- *  CHAT HEADER
+ *  CHAT UI
  * ==================================================================== */
+function enterChat(data) {
+  S.chat = { chatId: data.chatId, members: data.members, retentionMinutes: data.retentionMinutes };
+  S.messages = data.messages.map((m) => ({ ...m, pending: false }));
+  S.status = 'chatting';
+  S.typing = {};
+  Object.keys(typingTimers).forEach((k) => { clearTimeout(typingTimers[k]); delete typingTimers[k]; });
+  render();
+}
+
 function renderChatHeader() {
   if (!S.chat) return;
-  const { type, code, members } = S.chat;
-  const self = members.find((m) => m.self);
-  const peers = members.filter((m) => !m.self);
-
-  if (type === 'dm') {
-    const peer = peers[0];
-    $('peer-name').textContent = peer?.name || 'Stranger';
-    $('peer-avatar').textContent = (peer?.name || '?')[0].toUpperCase();
-    $('peer-dot').className = peer?.online
-      ? 'w-2 h-2 rounded-full bg-emerald-400'
-      : 'w-2 h-2 rounded-full bg-slate-500';
-    $('peer-status').textContent = peer?.online ? 'Online' : 'Offline';
-    hide('btn-room-code');
-    show('btn-next');
-    $('btn-end').textContent = 'End';
-  } else {
-    $('peer-name').textContent = `Room ${code}`;
-    $('peer-avatar').textContent = '#';
-    $('peer-dot').className = 'w-2 h-2 rounded-full bg-accent-cyan';
-    $('peer-status').textContent = `${members.length} ${members.length === 1 ? 'member' : 'members'}`;
-    show('btn-room-code');
-    $('btn-room-code').textContent = code;
-    hide('btn-next');
-    $('btn-end').textContent = 'Leave';
-  }
+  const peers = S.chat.members.filter((m) => !m.self);
+  const peer = peers[0];
+  $('peer-name').textContent = peer?.name || 'Stranger';
+  $('peer-avatar').textContent = (peer?.name || '?')[0].toUpperCase();
+  $('peer-dot').className = peer?.online ? 'w-2 h-2 rounded-full bg-emerald-400' : 'w-2 h-2 rounded-full bg-slate-500';
+  $('peer-status').textContent = peer?.online ? 'Online' : 'Offline';
 }
 
-/* ==================================================================== *
- *  MESSAGES
- * ==================================================================== */
 function renderMessages() {
   const container = $('messages');
   container.innerHTML = '';
   if (!S.chat) return;
-
   for (const m of S.messages) {
     const wrap = document.createElement('div');
     wrap.className = 'flex ' + (m.type === 'system' ? 'justify-center' : (m.self ? 'justify-end' : 'justify-start'));
-
     if (m.type === 'system') {
-      wrap.className += ' animate-fade-in';
       wrap.innerHTML = `<div class="text-xs text-slate-500 italic px-3 py-1">${esc(m.text)}</div>`;
       container.appendChild(wrap);
       continue;
     }
-
     const bubble = document.createElement('div');
     bubble.className = 'max-w-[80%] md:max-w-[60%] rounded-2xl px-4 py-2 animate-fade-in ' +
       (m.self ? 'bg-accent text-white rounded-br-md' : 'bg-ink-800 border border-white/10 rounded-bl-md');
-
-    // Author (only for rooms, non-self, non-grouped)
-    if (!m.self && S.chat.type === 'room') {
-      const author = document.createElement('div');
-      author.className = 'text-[11px] text-slate-400 mb-0.5';
-      author.textContent = m.author;
-      bubble.appendChild(author);
-    }
-
     const text = document.createElement('div');
     text.className = 'text-sm whitespace-pre-wrap break-words';
-    text.textContent = m.text;   // textContent => XSS-safe
+    text.textContent = m.text;
     bubble.appendChild(text);
-
     const meta = document.createElement('div');
     meta.className = 'text-[10px] mt-1 opacity-70 flex items-center gap-1 ' + (m.self ? 'justify-end' : '');
     meta.textContent = fmtTime(m.ts);
@@ -362,20 +700,14 @@ function renderMessages() {
       meta.appendChild(tick);
     }
     if (m.pending) {
-      const pend = document.createElement('span');
-      pend.textContent = 'sending…';
-      pend.className = 'italic';
-      meta.appendChild(pend);
+      const p = document.createElement('span');
+      p.textContent = 'sending…'; p.className = 'italic';
+      meta.appendChild(p);
     }
     bubble.appendChild(meta);
-
     wrap.appendChild(bubble);
     container.appendChild(wrap);
   }
-  maybeScrollToBottom();
-}
-
-function maybeScrollToBottom() {
   const el = $('messages');
   const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
   if (nearBottom) el.scrollTop = el.scrollHeight;
@@ -386,292 +718,16 @@ function renderTyping() {
   const names = Object.keys(S.typing);
   if (!names.length) { el.classList.add('hidden'); return; }
   el.classList.remove('hidden');
-  el.textContent = names.length === 1
-    ? `${names[0]} is typing…`
-    : `${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''} are typing…`;
+  el.textContent = names.length === 1 ? `${names[0]} is typing…` : `${names.slice(0,2).join(', ')} are typing…`;
 }
-
-/* ==================================================================== *
- *  SOCKET
- * ==================================================================== */
-const socket = io(API_URL, {
-  autoConnect: false,
-  transports: ['websocket', 'polling'],
-  auth: (cb) => cb({ token: sessionStorage.getItem(TOKEN_KEY) || undefined }),
-  reconnection: true,
-  reconnectionAttempts: Infinity,
-  reconnectionDelay: 700,
-  reconnectionDelayMax: 5000,
-  timeout: 12_000,
-});
-
-/* ---------------- PoW ---------------- */
-async function solvePoW(nonce, difficulty) {
-  const target = '0'.repeat(difficulty);
-  const encoder = new TextEncoder();
-  for (let i = 0; i < 5_000_000; i++) {
-    const data = encoder.encode(`${nonce}:${i}`);
-    const buf = await crypto.subtle.digest('SHA-256', data);
-    const hex = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
-    if (hex.startsWith(target)) return i;
-  }
-  throw new Error('PoW exhausted');
-}
-
-/* ---------------- Socket event handlers ---------------- */
-socket.on('connect', () => {
-  S.connected = true;
-  renderHome();
-});
-
-socket.on('disconnect', () => {
-  S.connected = false;
-  renderHome();
-  if (S.status === 'chatting') toast('Connection lost — reconnecting…', 'err');
-});
-
-socket.io.on('reconnect_attempt', () => { /* silent */ });
-
-socket.on('session:ready', async (data) => {
-  const prevToken = sessionStorage.getItem(TOKEN_KEY);
-  sessionStorage.setItem(TOKEN_KEY, data.token);
-  if (prevToken && prevToken !== data.token) {
-    // Server created a new identity — reset local state
-    S.status = 'idle';
-    S.chat = null;
-    S.messages = [];
-    S.typing = {};
-  }
-  S.displayName = data.displayName;
-  S.ready = true;
-  $('retention-label').textContent = data.retentionMinutes;
-
-  if (data.challenge) {
-    S.verified = false;
-    renderHome();
-    try {
-      const answer = await solvePoW(data.challenge.nonce, data.challenge.difficulty);
-      socket.emit('challenge:solve', { answer });
-    } catch (e) {
-      toast('Anti-bot challenge failed', 'err');
-    }
-  } else {
-    S.verified = true;
-    if (S.status === 'waiting') socket.emit('match:find');
-  }
-  renderHome();
-});
-
-socket.on('challenge:ok', () => {
-  S.verified = true;
-  renderHome();
-  if (S.status === 'waiting') socket.emit('match:find');
-});
-
-socket.on('match:waiting', () => {
-  S.status = 'waiting';
-  showScreen('waiting');
-});
-
-socket.on('match:cancelled', () => {
-  S.status = 'idle';
-  showScreen('home');
-});
-
-function enterChat(data) {
-  S.chat = {
-    chatId: data.chatId,
-    type: data.type,
-    code: data.code,
-    members: data.members,
-    expiresAt: data.expiresAt,
-    retentionMinutes: data.retentionMinutes,
-  };
-  S.messages = data.messages.map((m) => ({ ...m, pending: false }));
-  S.status = 'chatting';
-  S.typing = {};
-  Object.keys(typingTimers).forEach((k) => { clearTimeout(typingTimers[k]); delete typingTimers[k]; });
-  render();
-  if (data.type === 'room' && data.code) {
-    toast(`Joined room ${data.code}`, 'ok');
-  }
-}
-
-socket.on('match:found', enterChat);
-socket.on('room:joined', enterChat);
-socket.on('chat:state', enterChat);
-
-socket.on('chat:message', (msg) => {
-  if (!S.chat || msg.chatId !== S.chat.chatId) return;
-  if (S.messages.some((m) => m.id === msg.id)) return;
-  S.messages.push({ ...msg, pending: false });
-  renderMessages();
-  // Mark as read once visible
-  if (!msg.self && msg.type === 'text') {
-    socket.emit('msg:read', { chatId: S.chat.chatId, ids: [msg.id] });
-  }
-});
-
-socket.on('msg:ack', (data) => {
-  if (!S.chat || data.chatId !== S.chat.chatId) return;
-  const idx = S.messages.findIndex((m) => m.clientId && m.clientId === data.clientId);
-  if (idx === -1) return;
-  S.messages[idx] = {
-    ...S.messages[idx],
-    id: data.id,
-    ts: data.ts,
-    status: data.status,
-    pending: false,
-  };
-  renderMessages();
-});
-
-socket.on('msg:status', (data) => {
-  if (!S.chat || data.chatId !== S.chat.chatId) return;
-  S.messages = S.messages.map((m) => data.ids.includes(m.id) ? { ...m, status: data.status } : m);
-  renderMessages();
-});
-
-socket.on('chat:members', (data) => {
-  if (!S.chat || data.chatId !== S.chat.chatId) return;
-  S.chat.members = data.members;
-  renderChatHeader();
-});
-
-socket.on('chat:typing', (data) => {
-  if (!S.chat || data.chatId !== S.chat.chatId) return;
-  if (data.isTyping) {
-    S.typing[data.name] = Date.now();
-    clearTimeout(typingTimers[data.name]);
-    typingTimers[data.name] = setTimeout(() => {
-      delete S.typing[data.name];
-      renderTyping();
-    }, 3000);
-  } else {
-    delete S.typing[data.name];
-    clearTimeout(typingTimers[data.name]);
-  }
-  renderTyping();
-});
-
-socket.on('chat:peerLeft', (data) => {
-  if (!S.chat || data.chatId !== S.chat.chatId) return;
-  toast(`${data.name} disconnected. Waiting for them to return…`, 'info');
-  renderChatHeader();
-});
-
-socket.on('chat:peerBack', (data) => {
-  if (!S.chat || data.chatId !== S.chat.chatId) return;
-  toast(`${data.name} is back`, 'ok');
-});
-
-socket.on('chat:ended', (data) => {
-  if (!S.chat || data.chatId !== S.chat.chatId) return;
-  const reason = data.reason;
-  const messages = {
-    skipped: 'Chat ended',
-    blocked: 'Chat ended (blocked)',
-    peer_timeout: 'The other user did not return',
-    peer_left: 'The other user left',
-    room_expired: 'The room expired',
-    empty: 'The room is empty',
-  };
-  toast(messages[reason] || 'Chat ended', 'info');
-  S.chat = null;
-  S.messages = [];
-  S.typing = {};
-  S.status = 'idle';
-  render();
-});
-
-socket.on('chat:left', (data) => {
-  if (!S.chat || data.chatId !== S.chat.chatId) return;
-  S.chat = null;
-  S.messages = [];
-  S.typing = {};
-  S.status = 'idle';
-  render();
-});
-
-socket.on('profile:updated', (data) => {
-  S.displayName = data.displayName;
-  renderHome();
-  renderChatHeader();
-  toast('Name updated', 'ok');
-});
-
-socket.on('user:blocked', (data) => {
-  toast(`${data.name} blocked`, 'ok');
-});
-
-socket.on('report:submitted', () => {
-  toast('Report sent. Thank you.', 'ok');
-});
-
-socket.on('app:error', (data) => {
-  if (data.code === 'rate_limited') toast(data.message || 'Slow down', 'err');
-  else if (data.code === 'invalid_name') toast(data.message, 'err');
-  else if (data.code === 'name_taken') toast(data.message, 'err');
-  else if (data.code === 'room_not_found') toast(data.message, 'err');
-  else if (data.code === 'room_full') toast(data.message, 'err');
-  else if (data.code === 'invalid_code') toast(data.message, 'err');
-  else if (data.code === 'not_in_chat') { toast('That chat is no longer active', 'err'); S.status = 'idle'; render(); }
-  else toast(data.message || data.code, 'err');
-});
-
-socket.on('session:replaced', () => {
-  toast('This session was opened in another tab', 'err');
-  S.status = 'idle';
-  S.chat = null;
-  S.messages = [];
-  render();
-});
 
 /* ==================================================================== *
  *  ACTIONS
  * ==================================================================== */
 $('btn-find').addEventListener('click', () => socket.emit('match:find'));
 $('btn-cancel-search').addEventListener('click', () => socket.emit('match:cancel'));
-$('btn-room-create').addEventListener('click', () => socket.emit('room:create'));
-$('btn-next').addEventListener('click', () => socket.emit('match:next'));
-$('btn-end').addEventListener('click', () => socket.emit('chat:leave'));
-
-$('btn-room-join').addEventListener('click', () => {
-  openModal({
-    title: 'Join a room',
-    body: 'Enter the 6-character code shared by the room creator.',
-    fields: `<input id="modal-code-input" maxlength="6" autocomplete="off"
-      class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm uppercase tracking-widest outline-none focus:border-accent" placeholder="ABC234" />`,
-    confirmText: 'Join',
-    onConfirm: () => {
-      const code = $('modal-code-input')?.value?.trim().toUpperCase() || '';
-      if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) { toast('Invalid code', 'err'); return; }
-      socket.emit('room:join', { code });
-      closeModal();
-    },
-  });
-});
-
-$('btn-rename').addEventListener('click', () => {
-  openModal({
-    title: 'Change your display name',
-    body: '3–20 characters. Letters, numbers, spaces, or dashes.',
-    fields: `<input id="modal-rename-input" maxlength="20"
-      class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent" value="${esc(S.displayName)}" />`,
-    confirmText: 'Save',
-    onConfirm: () => {
-      const name = $('modal-rename-input')?.value?.trim();
-      if (!name) return;
-      socket.emit('profile:rename', { name });
-      closeModal();
-    },
-  });
-});
-
-$('btn-room-code').addEventListener('click', () => {
-  if (!S.chat?.code) return;
-  navigator.clipboard?.writeText(S.chat.code).then(() => toast('Room code copied', 'ok'));
-});
+$('btn-next').addEventListener('click', () => { if (S.chat) S.chatsThisSession++; socket.emit('match:next'); });
+$('btn-end').addEventListener('click', () => { if (S.chat) S.chatsThisSession++; socket.emit('chat:leave'); });
 
 $('btn-block').addEventListener('click', () => {
   if (!S.chat) return;
@@ -680,9 +736,10 @@ $('btn-block').addEventListener('click', () => {
 
 $('btn-report').addEventListener('click', () => {
   if (!S.chat) return;
+  const peerMessages = S.messages.filter((m) => !m.self && m.type === 'text' && m.id).map((m) => m.id);
   openModal({
     title: 'Report this user',
-    body: 'Only the reported message excerpt and your reason are stored. Your identity is hashed.',
+    body: 'Only the reported message excerpts and your reason are stored. Your identity is hashed.',
     fields: `<textarea id="modal-report-input" rows="3" maxlength="200"
       class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent"
       placeholder="What happened?"></textarea>`,
@@ -690,7 +747,7 @@ $('btn-report').addEventListener('click', () => {
     onConfirm: () => {
       const reason = $('modal-report-input')?.value?.trim();
       if (!reason) { toast('Please describe the problem', 'err'); return; }
-      socket.emit('report:user', { chatId: S.chat.chatId, reason });
+      socket.emit('report:user', { chatId: S.chat.chatId, reason, messageIds: peerMessages.slice(-5) });
       closeModal();
     },
   });
@@ -706,79 +763,50 @@ $('btn-emoji').addEventListener('click', () => {
     b.className = 'w-9 h-9 text-xl hover:bg-white/10 rounded-lg';
     b.textContent = e;
     b.addEventListener('click', () => {
-      insertAtCursor(input, e);
+      const start = input.selectionStart ?? input.value.length;
+      const end = input.selectionEnd ?? input.value.length;
+      input.value = input.value.slice(0, start) + e + input.value.slice(end);
+      input.selectionStart = input.selectionEnd = start + e.length;
       picker.remove();
       input.focus();
     });
     picker.appendChild(b);
   }
   document.body.appendChild(picker);
-  const close = (ev) => {
-    if (!picker.contains(ev.target)) { picker.remove(); document.removeEventListener('click', close); }
-  };
+  const close = (ev) => { if (!picker.contains(ev.target)) { picker.remove(); document.removeEventListener('click', close); } };
   setTimeout(() => document.addEventListener('click', close), 0);
 });
-
-function insertAtCursor(el, text) {
-  const start = el.selectionStart ?? el.value.length;
-  const end = el.selectionEnd ?? el.value.length;
-  el.value = el.value.slice(0, start) + text + el.value.slice(end);
-  el.selectionStart = el.selectionEnd = start + text.length;
-}
 
 /* ---------------- Composer ---------------- */
 const inputEl = $('input');
 let typingTimeout = null;
-
 inputEl.addEventListener('input', () => {
   if (!S.chat) return;
-  // Auto-resize
   inputEl.style.height = 'auto';
   inputEl.style.height = Math.min(inputEl.scrollHeight, 128) + 'px';
-
   socket.emit('typing', { chatId: S.chat.chatId, isTyping: true });
   clearTimeout(typingTimeout);
   typingTimeout = setTimeout(() => {
     socket.emit('typing', { chatId: S.chat.chatId, isTyping: false });
   }, 1500);
 });
-
 inputEl.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey) {
-    e.preventDefault();
-    sendMessage();
-  }
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
 });
-
-$('composer').addEventListener('submit', (e) => {
-  e.preventDefault();
-  sendMessage();
-});
+$('composer').addEventListener('submit', (e) => { e.preventDefault(); sendMessage(); });
 
 function sendMessage() {
   if (!S.chat) return;
   const text = inputEl.value.trim();
   if (!text) return;
-
   const clientId = 'c_' + Math.random().toString(36).slice(2) + Date.now();
-  const optimistic = {
-    id: null,
-    clientId,
-    chatId: S.chat.chatId,
-    author: S.displayName,
-    self: true,
-    text,
-    ts: Date.now(),
-    type: 'text',
-    status: 'sent',
-    pending: true,
-  };
-  S.messages.push(optimistic);
+  S.messages.push({
+    id: null, clientId, chatId: S.chat.chatId, author: S.user.displayName, self: true,
+    text, ts: Date.now(), type: 'text', status: 'sent', pending: true,
+  });
   renderMessages();
-
   socket.emit('msg:send', { chatId: S.chat.chatId, text, clientId });
   socket.emit('typing', { chatId: S.chat.chatId, isTyping: false });
-
   inputEl.value = '';
   inputEl.style.height = 'auto';
   inputEl.focus();
@@ -795,16 +823,11 @@ function openModal({ title, body, fields, confirmText = 'Confirm', onConfirm }) 
   $('modal-confirm').textContent = confirmText;
   modalOnConfirm = onConfirm;
   show('modal');
-  const first = $('modal-fields').querySelector('input, textarea');
-  first?.focus();
+  $('modal-fields').querySelector('input, textarea')?.focus();
 }
-function closeModal() {
-  hide('modal');
-  $('modal-fields').innerHTML = '';
-  modalOnConfirm = null;
-}
+function closeModal() { hide('modal'); $('modal-fields').innerHTML = ''; modalOnConfirm = null; }
 $('modal-cancel').addEventListener('click', closeModal);
-$('modal-confirm').addEventListener('click', () => { modalOnConfirm?.(); });
+$('modal-confirm').addEventListener('click', () => modalOnConfirm?.());
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
 
 /* ==================================================================== *
@@ -822,36 +845,38 @@ async function adminFetch(path, opts = {}) {
 
 async function adminLoad() {
   try {
-    const [stats, reports] = await Promise.all([
+    const [stats, reports, users] = await Promise.all([
       adminFetch('/admin/stats'),
       adminFetch('/admin/reports'),
+      adminFetch('/admin/users?limit=100'),
     ]);
-    hide('admin-login');
-    show('admin-panel');
+    hide('admin-login'); show('admin-panel');
     renderAdminStats(stats);
     renderAdminReports(reports.reports || []);
+    renderAdminUsers(users.users || []);
   } catch (e) {
     localStorage.removeItem('veil.admin');
-    show('admin-login');
-    hide('admin-panel');
+    show('admin-login'); hide('admin-panel');
     $('admin-error').classList.remove('hidden');
   }
 }
 
-function renderAdminStats(stats) {
+function renderAdminStats(s) {
   const cards = [
-    ['Active users', stats.live.activeUsers],
-    ['Active chats', stats.live.activeDmSessions],
-    ['Active rooms', stats.live.activePrivateRooms],
-    ['Messages in memory', stats.live.messagesInMemory],
-    ['Total connections', stats.counters.connections],
-    ['Total messages', stats.counters.messages],
-    ['Rate-limited events', stats.counters.rateLimited],
-    ['Reports', stats.counters.reports],
-    ['Blocks', stats.counters.blocks],
-    ['Blocked relations', stats.live.blockedRelations],
-    ['Uptime', `${Math.floor(stats.system.uptimeSeconds / 60)}m`],
-    ['Database', stats.system.database],
+    ['Total male registrations', s.registrations.totalMale],
+    ['Total female registrations', s.registrations.totalFemale],
+    ['Online male', s.live.onlineMale],
+    ['Online female', s.live.onlineFemale],
+    ['Waiting male', s.live.waitingMale],
+    ['Waiting female', s.live.waitingFemale],
+    ['Active chats', s.live.activeChats],
+    ['Messages in memory', s.live.messagesInMemory],
+    ['Suspended accounts', s.registrations.suspended],
+    ['Total reports', s.counters.reports],
+    ['Total blocks', s.counters.blocks],
+    ['Matches made', s.counters.matchesMade],
+    ['Uptime (min)', Math.floor(s.system.uptimeSeconds / 60)],
+    ['Database', s.system.database],
   ];
   $('admin-stats').innerHTML = cards.map(([label, value]) => `
     <div class="card p-4">
@@ -870,13 +895,63 @@ function renderAdminReports(reports) {
     <div class="p-4 border-b border-white/5 last:border-0">
       <div class="flex items-center gap-2 mb-1">
         <span class="px-2 py-0.5 rounded-full text-xs ${r.status === 'open' ? 'bg-red-500/20 text-red-300' : 'bg-slate-500/20 text-slate-300'}">${esc(r.status)}</span>
-        <span class="text-xs text-slate-500">${esc(r.chat_type)}${r.room_code ? ` · ${esc(r.room_code)}` : ''}</span>
         <span class="text-xs text-slate-500 ml-auto">${esc(new Date(r.created_at).toLocaleString())}</span>
       </div>
       <div class="text-sm">${esc(r.reason)}</div>
       ${r.excerpt && r.excerpt.length ? `<div class="mt-2 text-xs text-slate-500">${r.excerpt.map((e) => `<div>› ${esc(e.text)}</div>`).join('')}</div>` : ''}
+      <div class="mt-2 flex gap-2">
+        ${['reviewing','actioned','dismissed'].map((st) =>
+          `<button data-report-id="${esc(r.id)}" data-status="${st}" class="admin-report-btn btn-ghost !px-2 !py-1 text-xs">${st}</button>`
+        ).join('')}
+      </div>
     </div>
   `).join('');
+
+  document.querySelectorAll('.admin-report-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      await adminFetch(`/admin/reports/${btn.dataset.reportId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: btn.dataset.status }),
+      });
+      adminLoad();
+    });
+  });
+}
+
+function renderAdminUsers(users) {
+  if (!users.length) {
+    $('admin-users').innerHTML = '<div class="p-6 text-center text-slate-500">No users yet.</div>';
+    return;
+  }
+  $('admin-users').innerHTML = users.map((u) => `
+    <div class="p-4 border-b border-white/5 last:border-0 flex items-center gap-3">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-2">
+          <span class="font-medium truncate">${esc(u.display_name)}</span>
+          <span class="text-xs px-2 py-0.5 rounded-full ${u.gender === 'male' ? 'bg-blue-500/20 text-blue-300' : 'bg-pink-500/20 text-pink-300'}">${esc(u.gender)}</span>
+          ${u.is_suspended ? '<span class="text-xs px-2 py-0.5 rounded-full bg-red-500/20 text-red-300">suspended</span>' : ''}
+        </div>
+        <div class="text-xs text-slate-500 mt-0.5">@${esc(u.username)} · joined ${esc(new Date(u.created_at).toLocaleDateString())}</div>
+      </div>
+      <button data-user-id="${esc(u.id)}" data-suspended="${u.is_suspended ? '1' : '0'}"
+        class="admin-suspend-btn ${u.is_suspended ? 'btn-ghost' : 'btn-danger'} !px-2 !py-1 text-xs">
+        ${u.is_suspended ? 'Unsuspend' : 'Suspend'}
+      </button>
+    </div>
+  `).join('');
+
+  document.querySelectorAll('.admin-suspend-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const currently = btn.dataset.suspended === '1';
+      await adminFetch(`/admin/users/${btn.dataset.userId}/suspend`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ suspended: !currently }),
+      });
+      adminLoad();
+    });
+  });
 }
 
 $('admin-login-btn').addEventListener('click', () => {
@@ -892,13 +967,32 @@ $('admin-refresh').addEventListener('click', adminLoad);
  * ==================================================================== */
 const isAdmin = new URLSearchParams(location.search).has('admin');
 
-if (isAdmin) {
-  showScreen('admin');
-  if (localStorage.getItem('veil.admin')) adminLoad();
-} else {
-  showScreen('home');
-  renderHome();
-  socket.connect();
+async function boot() {
+  if (isAdmin) {
+    showScreen('admin');
+    if (localStorage.getItem('veil.admin')) adminLoad();
+    return;
+  }
+
+  // Try to restore session from stored token
+  if (S.token) {
+    try {
+      const res = await fetch(`${API_URL}/auth/me`, {
+        headers: { Authorization: `Bearer ${S.token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        S.user = data.user;
+        connectSocket();
+        render();
+        return;
+      }
+    } catch { /* ignore */ }
+    S.token = null;
+    localStorage.removeItem(TOKEN_KEY);
+  }
+
+  render();
 }
 
 // Periodic client-side purge of messages older than the retention window
@@ -909,6 +1003,8 @@ setInterval(() => {
   S.messages = S.messages.filter((m) => m.ts > cutoff || m.pending);
   if (S.messages.length !== before) renderMessages();
 }, 30_000);
+
+boot();
 </script>
 </body>
 </html>
