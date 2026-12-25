@@ -313,7 +313,7 @@ const EMOJIS = ['😀','😂','😍','🥺','😎','🤔','😅','😭','😡','
 /* ---- Attachment limits ------------------------------------------------ *
  *  NOTE FOR SERVER: these are encoded as base64 data URLs inside the
  *  message payload (in `text`). The server MUST:
- *    1. Raise socket.io's `maxHttpBufferSize` to at least ~8 MB
+ *    1. Raise socket.io's `maxHttpBufferSize` to at least ~10 MB
  *       (default is 1 MB) — e.g. new Server(httpServer, { maxHttpBufferSize: 1e7 })
  *    2. Accept and forward `type` and `meta` fields on `msg:send` /
  *       `chat:message` (or, at minimum, forward them verbatim).
@@ -353,6 +353,11 @@ let pendingAttachment = null;
 const $ = (id) => document.getElementById(id);
 const show = (id) => $(id)?.classList.remove('hidden');
 const hide = (id) => $(id)?.classList.add('hidden');
+
+/* Composer reference — declared ONCE here, before any listener uses it.
+   (Previously declared later in the file, which caused a TDZ ReferenceError
+   at script load time and prevented all click handlers below from attaching.) */
+const inputEl = $('input');
 
 function esc(str) {
   return String(str)
@@ -836,6 +841,7 @@ function renderTyping() {
 
 /* ==================================================================== *
  *  ATTACHMENTS  (image + file send)
+ *  NOTE: inputEl is declared once near the top of this script (DOM HELPERS).
  * ==================================================================== */
 
 /* ---- File reading / compression helpers ---- */
@@ -1081,7 +1087,7 @@ $('btn-emoji').addEventListener('click', () => {
 });
 
 /* ---------------- Composer ---------------- */
-const inputEl = $('input');
+/* Note: inputEl is already declared near the top (DOM HELPERS section). */
 let typingTimeout = null;
 inputEl.addEventListener('input', () => {
   if (!S.chat) return;
