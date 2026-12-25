@@ -42,6 +42,14 @@
     .scrollbar-thin::-webkit-scrollbar-thumb { background: #252a4d; border-radius: 999px; }
     @keyframes spin { to { transform: rotate(360deg); } }
     .spinner { animation: spin 1s linear infinite; }
+
+    /* Attachment message bubbles */
+    .msg-image img { display:block; border-radius: 0.75rem; max-width: 100%; height: auto; }
+    .msg-file a { color: inherit; text-decoration: none; }
+    .msg-file a:hover { text-decoration: underline; }
+
+    /* Drop highlight */
+    .drop-active { outline: 2px dashed rgba(124,92,255,0.6); outline-offset: -8px; }
   </style>
 </head>
 <body class="text-slate-200 antialiased min-h-screen">
@@ -193,7 +201,7 @@
         <li>• Reports you submit (reporter, reported, reason, and any message excerpts you selected).</li>
         <li>• Block events (blocker and blocked IDs).</li>
         <li>• Technical metadata: connection times, IP addresses (for abuse prevention), and error logs.</li>
-        <li>• Messages exist only in memory and are deleted automatically after the retention period.</li>
+        <li>• Messages (including attachments you send) exist only in memory and are deleted automatically after the retention period.</li>
       </ul>
     </div>
   </main>
@@ -231,8 +239,13 @@
   <div id="messages" class="flex-1 overflow-y-auto scrollbar-thin px-3 md:px-6 py-4 space-y-3"></div>
   <div id="typing" class="hidden px-4 pb-1 text-xs text-slate-400"></div>
 
-  <form id="composer" class="safe-bottom border-t border-white/10 bg-ink-900/70 backdrop-blur-xl px-3 py-2 flex items-end gap-2">
+  <!-- Attachment preview strip -->
+  <div id="attachment-preview" class="hidden border-t border-white/10 bg-ink-900/70 backdrop-blur-xl px-3 py-2 flex items-center gap-3"></div>
+
+  <form id="composer" class="safe-bottom border-t border-white/10 bg-ink-900/70 backdrop-blur-xl px-3 py-2 flex items-end gap-1.5">
+    <button type="button" id="btn-attach" class="btn-ghost !px-3 !py-2" title="Attach image or file">📎</button>
     <button type="button" id="btn-emoji" class="btn-ghost !px-3 !py-2" title="Emoji">😀</button>
+    <input type="file" id="file-input" class="hidden" />
     <textarea id="input" rows="1" maxlength="1000" placeholder="Type a message…"
       class="flex-1 resize-none bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30 max-h-32"></textarea>
     <button type="submit" class="btn-primary !px-4 !py-2">Send</button>
@@ -297,6 +310,23 @@ const API_URL = window.__API_URL__ || (location.hostname === 'localhost' || loca
 const TOKEN_KEY = 'veil.token';
 const EMOJIS = ['😀','😂','😍','🥺','😎','🤔','😅','😭','😡','👍','👎','❤️','🔥','✨','🎉','💯','😴','🤯','🥳','😇','🙃','😏','😬','🤗','👋','🙏'];
 
+/* ---- Attachment limits ------------------------------------------------ *
+ *  NOTE FOR SERVER: these are encoded as base64 data URLs inside the
+ *  message payload (in `text`). The server MUST:
+ *    1. Raise socket.io's `maxHttpBufferSize` to at least ~8 MB
+ *       (default is 1 MB) — e.g. new Server(httpServer, { maxHttpBufferSize: 1e7 })
+ *    2. Accept and forward `type` and `meta` fields on `msg:send` /
+ *       `chat:message` (or, at minimum, forward them verbatim).
+ *    3. Apply the same 2 MB / 5 MB limits (or stricter) server-side —
+ *       never trust client-side validation.
+ *  Images are downscaled/compressed client-side (max 1600px, JPEG q=0.85)
+ *  so most photos land well under 500 KB. Files are sent as-is.
+ * --------------------------------------------------------------------- */
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;   // 2 MB raw image input
+const MAX_FILE_BYTES  = 5 * 1024 * 1024;   // 5 MB raw file input
+const IMAGE_MAX_DIM   = 1600;              // longest edge in px
+const IMAGE_QUALITY   = 0.85;
+
 /* ==================================================================== *
  *  STATE
  * ==================================================================== */
@@ -313,6 +343,10 @@ const S = {
 };
 const typingTimers = {};
 
+/* Pending attachment waiting to be sent (shown in preview strip). */
+let pendingAttachment = null;
+//   { kind: 'image'|'file', dataUrl, name, size, mime }
+
 /* ==================================================================== *
  *  DOM HELPERS
  * ==================================================================== */
@@ -327,6 +361,11 @@ function esc(str) {
 }
 function fmtTime(ts) {
   return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+function fmtBytes(n) {
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  return (n / 1024 / 1024).toFixed(2) + ' MB';
 }
 
 function toast(message, kind = 'info') {
@@ -451,6 +490,7 @@ $('btn-logout').addEventListener('click', async () => {
     }
   } catch { /* ignore */ }
   S.token = null; S.user = null; S.chat = null; S.messages = []; S.status = 'idle';
+  pendingAttachment = null;
   localStorage.removeItem(TOKEN_KEY);
   if (socket) { socket.disconnect(); }
   render();
@@ -538,6 +578,7 @@ function connectSocket() {
   socket.on('session:replaced', () => {
     toast('This account is open in another tab. Disconnecting here.', 'err');
     S.token = null; S.user = null; S.chat = null; S.messages = []; S.status = 'idle';
+    pendingAttachment = null;
     localStorage.removeItem(TOKEN_KEY);
     render();
   });
@@ -545,6 +586,7 @@ function connectSocket() {
   socket.on('session:revoked', (data) => {
     toast(data?.reason === 'suspended' ? 'Account suspended.' : 'Session ended.', 'err');
     S.token = null; S.user = null; S.chat = null; S.messages = []; S.status = 'idle';
+    pendingAttachment = null;
     localStorage.removeItem(TOKEN_KEY);
     render();
   });
@@ -566,7 +608,7 @@ function connectSocket() {
     if (S.messages.some((m) => m.id === msg.id)) return;
     S.messages.push({ ...msg, pending: false });
     renderMessages();
-    if (!msg.self && msg.type === 'text') {
+    if (!msg.self && (msg.type === 'text' || msg.type === 'image' || msg.type === 'file')) {
       socket.emit('msg:read', { chatId: S.chat.chatId, ids: [msg.id] });
     }
   });
@@ -624,12 +666,14 @@ function connectSocket() {
     };
     toast(messages[data.reason] || 'Chat ended', 'info');
     S.chat = null; S.messages = []; S.typing = {}; S.status = 'idle';
+    pendingAttachment = null; renderAttachmentPreview();
     S.chatsThisSession++;
     render();
   });
 
   socket.on('chat:left', () => {
     S.chat = null; S.messages = []; S.typing = {}; S.status = 'idle';
+    pendingAttachment = null; renderAttachmentPreview();
     S.chatsThisSession++;
     render();
   });
@@ -643,6 +687,8 @@ function connectSocket() {
       not_in_chat: 'That chat is no longer active.',
       invalid_report: data.message || 'Invalid report.',
       block_failed: data.message || 'Could not block.',
+      attachment_too_large: 'Attachment too large.',
+      attachment_invalid: 'Unsupported attachment.',
     };
     toast(known[data.code] || data.message || data.code, 'err');
     if (data.code === 'not_in_chat') { S.chat = null; S.messages = []; S.status = 'idle'; render(); }
@@ -657,6 +703,7 @@ function enterChat(data) {
   S.messages = data.messages.map((m) => ({ ...m, pending: false }));
   S.status = 'chatting';
   S.typing = {};
+  pendingAttachment = null; renderAttachmentPreview();
   Object.keys(typingTimers).forEach((k) => { clearTimeout(typingTimers[k]); delete typingTimers[k]; });
   render();
 }
@@ -675,21 +722,86 @@ function renderMessages() {
   const container = $('messages');
   container.innerHTML = '';
   if (!S.chat) return;
+
   for (const m of S.messages) {
     const wrap = document.createElement('div');
     wrap.className = 'flex ' + (m.type === 'system' ? 'justify-center' : (m.self ? 'justify-end' : 'justify-start'));
+
     if (m.type === 'system') {
       wrap.innerHTML = `<div class="text-xs text-slate-500 italic px-3 py-1">${esc(m.text)}</div>`;
       container.appendChild(wrap);
       continue;
     }
+
+    /* Determine effective message type. We trust `m.type` first, but fall
+       back to sniffing a data: URL in `text` in case the server dropped the
+       type field. */
+    const rawText = typeof m.text === 'string' ? m.text : '';
+    const isDataUrl = rawText.startsWith('data:');
+    let effType = m.type || 'text';
+    if (effType === 'text' && isDataUrl) {
+      effType = rawText.startsWith('data:image/') ? 'image' : 'file';
+    }
+    const isAttachment = (effType === 'image' || effType === 'file') && isDataUrl;
+
     const bubble = document.createElement('div');
     bubble.className = 'max-w-[80%] md:max-w-[60%] rounded-2xl px-4 py-2 animate-fade-in ' +
       (m.self ? 'bg-accent text-white rounded-br-md' : 'bg-ink-800 border border-white/10 rounded-bl-md');
-    const text = document.createElement('div');
-    text.className = 'text-sm whitespace-pre-wrap break-words';
-    text.textContent = m.text;
-    bubble.appendChild(text);
+
+    if (isAttachment && effType === 'image') {
+      bubble.classList.add('msg-image');
+      const a = document.createElement('a');
+      a.href = rawText; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      const img = document.createElement('img');
+      img.src = rawText;
+      img.alt = m.meta?.name || 'image';
+      img.loading = 'lazy';
+      img.style.maxHeight = '320px';
+      a.appendChild(img);
+      bubble.appendChild(a);
+      if (m.meta?.caption) {
+        const cap = document.createElement('div');
+        cap.className = 'text-sm mt-2 whitespace-pre-wrap break-words';
+        cap.textContent = m.meta.caption;
+        bubble.appendChild(cap);
+      }
+    } else if (isAttachment && effType === 'file') {
+      bubble.classList.add('msg-file');
+      const a = document.createElement('a');
+      a.href = rawText;
+      a.download = m.meta?.name || 'download';
+      a.className = 'flex items-center gap-2 min-w-0';
+      const icon = document.createElement('div');
+      icon.className = 'w-10 h-10 rounded-lg grid place-items-center text-lg flex-shrink-0 ' +
+        (m.self ? 'bg-white/20' : 'bg-white/10');
+      icon.textContent = '📎';
+      const info = document.createElement('div');
+      info.className = 'min-w-0';
+      const nameEl = document.createElement('div');
+      nameEl.className = 'text-sm truncate';
+      nameEl.textContent = m.meta?.name || 'file';
+      const sizeEl = document.createElement('div');
+      sizeEl.className = 'text-xs opacity-70';
+      sizeEl.textContent = fmtBytes(m.meta?.size || 0);
+      info.appendChild(nameEl);
+      info.appendChild(sizeEl);
+      a.appendChild(icon);
+      a.appendChild(info);
+      bubble.appendChild(a);
+      if (m.meta?.caption) {
+        const cap = document.createElement('div');
+        cap.className = 'text-sm mt-2 whitespace-pre-wrap break-words';
+        cap.textContent = m.meta.caption;
+        bubble.appendChild(cap);
+      }
+    } else {
+      const text = document.createElement('div');
+      text.className = 'text-sm whitespace-pre-wrap break-words';
+      text.textContent = rawText;
+      bubble.appendChild(text);
+    }
+
+    /* Meta row: time + ticks + pending */
     const meta = document.createElement('div');
     meta.className = 'text-[10px] mt-1 opacity-70 flex items-center gap-1 ' + (m.self ? 'justify-end' : '');
     meta.textContent = fmtTime(m.ts);
@@ -708,6 +820,7 @@ function renderMessages() {
     wrap.appendChild(bubble);
     container.appendChild(wrap);
   }
+
   const el = $('messages');
   const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
   if (nearBottom) el.scrollTop = el.scrollHeight;
@@ -720,6 +833,196 @@ function renderTyping() {
   el.classList.remove('hidden');
   el.textContent = names.length === 1 ? `${names[0]} is typing…` : `${names.slice(0,2).join(', ')} are typing…`;
 }
+
+/* ==================================================================== *
+ *  ATTACHMENTS  (image + file send)
+ * ==================================================================== */
+
+/* ---- File reading / compression helpers ---- */
+function readAsDataURL(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error || new Error('read failed'));
+    r.readAsDataURL(file);
+  });
+}
+
+/* Downscale + re-encode image via canvas. Falls back to raw file if the
+   browser can't decode the image. Returns { dataUrl, mime, size }. */
+function compressImage(file, maxDim, quality) {
+  return readAsDataURL(file).then((dataUrl) => new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const ratio = Math.min(maxDim / width, maxDim / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        // Keep PNG for images that likely have transparency; otherwise JPEG.
+        const outMime = (file.type === 'image/png' || file.type === 'image/gif')
+          ? 'image/png' : 'image/jpeg';
+        const outUrl = canvas.toDataURL(outMime, quality);
+        const base64Part = outUrl.split(',')[1] || '';
+        const size = Math.floor(base64Part.length * 3 / 4);
+        resolve({ dataUrl: outUrl, mime: outMime, size });
+      } catch {
+        resolve({ dataUrl, mime: file.type, size: file.size });
+      }
+    };
+    img.onerror = () => {
+      // Couldn't decode — send the raw file anyway.
+      resolve({ dataUrl, mime: file.type, size: file.size });
+    };
+    img.src = dataUrl;
+  }));
+}
+
+/* ---- Preview strip ---- */
+function renderAttachmentPreview() {
+  const el = $('attachment-preview');
+  el.innerHTML = '';
+  if (!pendingAttachment) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+
+  const { kind, dataUrl, name, size } = pendingAttachment;
+
+  const thumb = document.createElement('div');
+  thumb.className = 'w-12 h-12 rounded-lg overflow-hidden bg-ink-800 flex-shrink-0 grid place-items-center';
+  if (kind === 'image') {
+    const img = document.createElement('img');
+    img.src = dataUrl;
+    img.alt = name;
+    img.className = 'w-full h-full object-cover';
+    thumb.appendChild(img);
+  } else {
+    const s = document.createElement('span');
+    s.className = 'text-lg';
+    s.textContent = '📎';
+    thumb.appendChild(s);
+  }
+
+  const info = document.createElement('div');
+  info.className = 'flex-1 min-w-0';
+  const nameEl = document.createElement('div');
+  nameEl.className = 'text-sm truncate';
+  nameEl.textContent = name;
+  const sizeEl = document.createElement('div');
+  sizeEl.className = 'text-xs text-slate-400';
+  sizeEl.textContent = fmtBytes(size);
+  info.appendChild(nameEl);
+  info.appendChild(sizeEl);
+
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'btn-ghost !px-2 !py-1 text-xs';
+  remove.textContent = '✕';
+  remove.title = 'Remove attachment';
+  remove.addEventListener('click', () => {
+    pendingAttachment = null;
+    renderAttachmentPreview();
+    inputEl.focus();
+  });
+
+  el.appendChild(thumb);
+  el.appendChild(info);
+  el.appendChild(remove);
+}
+
+/* ---- Accept a File object (from picker, paste, or drag-drop) ---- */
+async function handleFileSelect(file) {
+  if (!file) return;
+  if (!S.chat) { toast('Join a chat first', 'err'); return; }
+
+  const isImage = file.type.startsWith('image/');
+  const limit = isImage ? MAX_IMAGE_BYTES : MAX_FILE_BYTES;
+
+  if (file.size === 0) { toast('Empty file', 'err'); return; }
+  if (file.size > limit) {
+    toast(`File too large. Max ${fmtBytes(limit)} for ${isImage ? 'images' : 'files'}.`, 'err');
+    return;
+  }
+
+  try {
+    let dataUrl, mime, size, kind;
+    if (isImage) {
+      const out = await compressImage(file, IMAGE_MAX_DIM, IMAGE_QUALITY);
+      dataUrl = out.dataUrl;
+      mime = out.mime;
+      size = out.size;
+      kind = 'image';
+    } else {
+      dataUrl = await readAsDataURL(file);
+      mime = file.type || 'application/octet-stream';
+      size = file.size;
+      kind = 'file';
+    }
+    pendingAttachment = {
+      kind,
+      dataUrl,
+      mime,
+      size,
+      name: file.name || (kind === 'image' ? 'image' : 'file'),
+    };
+    renderAttachmentPreview();
+    inputEl.focus();
+  } catch (err) {
+    console.error(err);
+    toast('Could not read file', 'err');
+  }
+}
+
+/* ---- Composer: attach button + hidden input + paste + drag-drop ---- */
+$('btn-attach').addEventListener('click', () => $('file-input').click());
+$('file-input').addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';               // allow re-selecting the same file
+  if (file) handleFileSelect(file);
+});
+
+/* Paste an image directly into the textarea */
+inputEl.addEventListener('paste', (e) => {
+  const items = e.clipboardData?.items || [];
+  for (const item of items) {
+    if (item.kind === 'file') {
+      const file = item.getAsFile();
+      if (file) { e.preventDefault(); handleFileSelect(file); return; }
+    }
+  }
+});
+
+/* Drag-and-drop onto the chat screen */
+const chatScreenEl = $('screen-chat');
+let dragCounter = 0;
+chatScreenEl.addEventListener('dragenter', (e) => {
+  if (!e.dataTransfer?.types?.includes('Files')) return;
+  e.preventDefault();
+  dragCounter++;
+  chatScreenEl.classList.add('drop-active');
+});
+chatScreenEl.addEventListener('dragover', (e) => {
+  if (!e.dataTransfer?.types?.includes('Files')) return;
+  e.preventDefault();
+});
+chatScreenEl.addEventListener('dragleave', () => {
+  dragCounter = Math.max(0, dragCounter - 1);
+  if (dragCounter === 0) chatScreenEl.classList.remove('drop-active');
+});
+chatScreenEl.addEventListener('drop', (e) => {
+  if (!e.dataTransfer?.files?.length) return;
+  e.preventDefault();
+  dragCounter = 0;
+  chatScreenEl.classList.remove('drop-active');
+  const file = e.dataTransfer.files[0];
+  if (file) handleFileSelect(file);
+});
 
 /* ==================================================================== *
  *  ACTIONS
@@ -736,7 +1039,7 @@ $('btn-block').addEventListener('click', () => {
 
 $('btn-report').addEventListener('click', () => {
   if (!S.chat) return;
-  const peerMessages = S.messages.filter((m) => !m.self && m.type === 'text' && m.id).map((m) => m.id);
+  const peerMessages = S.messages.filter((m) => !m.self && m.id).map((m) => m.id);
   openModal({
     title: 'Report this user',
     body: 'Only the reported message excerpts and your reason are stored. Your identity is hashed.',
@@ -797,15 +1100,43 @@ $('composer').addEventListener('submit', (e) => { e.preventDefault(); sendMessag
 
 function sendMessage() {
   if (!S.chat) return;
-  const text = inputEl.value.trim();
-  if (!text) return;
+  const caption = inputEl.value.trim();
+  const att = pendingAttachment;
+  if (!caption && !att) return;
+
   const clientId = 'c_' + Math.random().toString(36).slice(2) + Date.now();
-  S.messages.push({
-    id: null, clientId, chatId: S.chat.chatId, author: S.user.displayName, self: true,
-    text, ts: Date.now(), type: 'text', status: 'sent', pending: true,
-  });
-  renderMessages();
-  socket.emit('msg:send', { chatId: S.chat.chatId, text, clientId });
+  let msg;
+
+  if (att) {
+    // Message carries the attachment (data URL in `text`, metadata in `meta`).
+    const meta = { name: att.name, size: att.size, mime: att.mime };
+    if (caption) meta.caption = caption;
+    msg = {
+      id: null, clientId, chatId: S.chat.chatId, author: S.user.displayName, self: true,
+      text: att.dataUrl, type: att.kind, meta,
+      ts: Date.now(), status: 'sent', pending: true,
+    };
+    S.messages.push(msg);
+    renderMessages();
+    socket.emit('msg:send', {
+      chatId: S.chat.chatId,
+      text: att.dataUrl,
+      type: att.kind,
+      meta,
+      clientId,
+    });
+    pendingAttachment = null;
+    renderAttachmentPreview();
+  } else {
+    msg = {
+      id: null, clientId, chatId: S.chat.chatId, author: S.user.displayName, self: true,
+      text: caption, ts: Date.now(), type: 'text', status: 'sent', pending: true,
+    };
+    S.messages.push(msg);
+    renderMessages();
+    socket.emit('msg:send', { chatId: S.chat.chatId, text: caption, clientId });
+  }
+
   socket.emit('typing', { chatId: S.chat.chatId, isTyping: false });
   inputEl.value = '';
   inputEl.style.height = 'auto';
