@@ -3,6 +3,15 @@
  * Node.js + Express + Socket.IO + Supabase (with in-memory fallback for local dev)
  *
  * Run:  node server.js
+ *
+ * ── Attachment flow (v2) ───────────────────────────────────────────────────
+ *   Client emits msg:send { chatId, text: <data URL>, type: 'image'|'file',
+ *                           meta: { name, size, mime, caption? }, clientId }
+ *   Server validates, stores the data URL in msg.text, stores sanitized meta
+ *   in msg.meta, and relays both to the peer via chat:message.
+ *   On reconnect, chat:state replays the full history INCLUDING data URLs.
+ *   Messages + their attachments are purged together by the retention timer.
+ * ───────────────────────────────────────────────────────────────────────────
  */
 
 import 'dotenv/config';
@@ -34,10 +43,20 @@ const config = {
   idleTimeoutMs: num(process.env.IDLE_TIMEOUT_MINUTES, 30) * 60_000,
   reconnectGraceMs: num(process.env.RECONNECT_GRACE_SECONDS, 45) * 1000,
   maxMessageLength: num(process.env.MAX_MESSAGE_LENGTH, 1000),
+
+  /* ---- Attachment limits (raw byte sizes, before base64 overhead) ---- */
+  maxImageBytes:          num(process.env.MAX_IMAGE_BYTES, 2 * 1024 * 1024),
+  maxFileBytes:           num(process.env.MAX_FILE_BYTES,  5 * 1024 * 1024),
+  maxChatAttachmentBytes: num(process.env.MAX_CHAT_ATTACHMENT_BYTES, 30 * 1024 * 1024),
+
+  /* ---- Socket.IO packet buffer. 5 MB file → ~7 MB base64 → 10 MB is safe. ---- */
+  maxHttpBufferSize:      num(process.env.MAX_HTTP_BUFFER_SIZE, 1e7),
+
   rateLimits: {
-    message: { capacity: 12, refillPerSec: 2 },
-    event:   { capacity: 80, refillPerSec: 12 },
-    report:  { capacity: 5,  refillPerSec: 0.05 },
+    message:    { capacity: 12, refillPerSec: 2 },
+    attachment: { capacity: 6,  refillPerSec: 0.5 },   // 6 burst, 1 per 2s sustained
+    event:      { capacity: 80, refillPerSec: 12 },
+    report:     { capacity: 5,  refillPerSec: 0.05 },
     registerPerHourPerIp: 10,
     loginPer15MinPerIp: 30,
   },
@@ -101,6 +120,65 @@ function cleanDisplayName(input) {
   if (/[\u0000-\u001F\u007F]/.test(s)) return null;
   if (!/^[\p{L}\p{N} _-]{2,30}$/u.test(s)) return null;
   return s;
+}
+
+/* ---- Attachment helpers ------------------------------------------------ */
+
+const IMAGE_MIMES = new Set([
+  'image/jpeg', 'image/jpg', 'image/png', 'image/gif',
+  'image/webp', 'image/avif', 'image/bmp',
+]);
+
+/* Files served to users as downloads. Block types that are dangerous to
+ * open when double-clicked (HTML/JS/SVG/executables). The client already
+ * rasterises SVGs via canvas, so this is belt-and-braces for direct API use. */
+const BLOCKED_FILE_MIMES = new Set([
+  'text/html', 'application/xhtml+xml', 'image/svg+xml',
+  'application/javascript', 'text/javascript', 'application/x-javascript',
+  'application/x-msdownload', 'application/x-executable', 'application/x-sh',
+]);
+
+/**
+ * Parse and validate a data URL.
+ * Accepts both `data:<mime>;base64,<data>` and `data:<mime>,<urlencoded data>`.
+ * Returns { mime, size (raw bytes), isBase64 } or null if malformed.
+ */
+function parseDataUrl(str) {
+  if (typeof str !== 'string') return null;
+  if (str.length < 32) return null;
+  if (str.length > 15_000_000) return null;             // hard sanity cap (15 MB)
+  const m = /^data:([^;,]+)((?:;[^,]*)*),(.*)$/s.exec(str);
+  if (!m) return null;
+  const mime = m[1].toLowerCase().trim().slice(0, 100);
+  if (!mime.includes('/')) return null;
+  const params = m[2] || '';
+  const data = m[3] || '';
+  const isBase64 = params.includes(';base64');
+  let size;
+  if (isBase64) {
+    const padding = (data.match(/=+$/) || [''])[0].length;
+    size = Math.floor((data.length * 3) / 4) - padding;
+  } else {
+    size = Buffer.byteLength(data, 'utf8');
+  }
+  if (!Number.isFinite(size) || size <= 0) return null;
+  return { mime, size, isBase64 };
+}
+
+function sanitizeFilename(name) {
+  if (typeof name !== 'string') return 'file';
+  let s = name.normalize('NFKC').trim();
+  s = s.replace(/[\u0000-\u001F\u007F]/g, '');
+  s = s.replace(/[/\\]/g, '_');
+  if (!s) s = 'file';
+  return s.slice(0, 200);
+}
+
+function formatBytes(n) {
+  if (!Number.isFinite(n) || n < 0) return '0 B';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / 1024 / 1024).toFixed(2)} MB`;
 }
 
 /* ==================================================================== *
@@ -302,7 +380,7 @@ const queues = { male: [], female: [] };  // [{ userId, socketId }]
 
 const runtime = {
   startedAt: Date.now(),
-  connections: 0, messages: 0, rateLimited: 0,
+  connections: 0, messages: 0, attachments: 0, rateLimited: 0,
   reports: 0, blocks: 0, matchesMade: 0,
 };
 
@@ -447,7 +525,6 @@ app.post('/auth/login', async (req, res) => {
 
     const user = await store.findUserByUsername(username);
     if (!user) {
-      // Use constant-ish response to avoid username enumeration
       return res.status(401).json({ error: 'invalid_credentials', message: 'Invalid username or password.' });
     }
     if (user.is_suspended) {
@@ -496,7 +573,6 @@ app.patch('/auth/profile', requireAuth, async (req, res) => {
     if (!name) return res.status(400).json({ error: 'invalid_name', message: '2–30 characters: letters, numbers, spaces, _ or -.' });
     await store.updateDisplayName(req.user.id, name);
 
-    // Notify connected clients (and the user's active chat peers)
     const sockId = userSockets.get(req.user.id);
     if (sockId && IO) {
       const sock = IO.sockets.sockets.get(sockId);
@@ -556,6 +632,8 @@ app.get('/admin/stats', requireAdmin, async (req, res) => {
     }
     const waitingByGender = { male: queues.male.length, female: queues.female.length };
     const activeChats = [...chats.values()].length;
+    const attachmentsInMemory = [...chats.values()].reduce(
+      (n, c) => n + c.messages.filter((m) => m.type === 'image' || m.type === 'file').length, 0);
 
     res.json({
       system: {
@@ -578,6 +656,7 @@ app.get('/admin/stats', requireAdmin, async (req, res) => {
         waitingFemale: waitingByGender.female,
         activeChats,
         messagesInMemory: [...chats.values()].reduce((n, c) => n + c.messages.length, 0),
+        attachmentsInMemory,
       },
     });
   } catch (e) {
@@ -603,7 +682,6 @@ app.post('/admin/users/:id/suspend', requireAdmin, async (req, res) => {
     const suspended = Boolean(req.body?.suspended);
     await store.setSuspended(req.params.id, suspended);
     if (suspended) {
-      // Disconnect active socket
       const sockId = userSockets.get(req.params.id);
       if (sockId && IO) {
         const sock = IO.sockets.sockets.get(sockId);
@@ -659,7 +737,8 @@ IO = new Server(server, {
   transports: ['websocket', 'polling'],
   pingInterval: 20_000,
   pingTimeout: 25_000,
-  maxHttpBufferSize: 1e5,
+  /* Raised to allow base64 attachment payloads. 5 MB raw → ~7 MB base64 → 10 MB is safe. */
+  maxHttpBufferSize: config.maxHttpBufferSize,
 });
 
 /* ---------------- Auth middleware — gender is loaded from the DB ---------------- */
@@ -675,7 +754,7 @@ IO.use(async (socket, next) => {
     if (user.is_suspended) return next(new Error('suspended'));
 
     socket.data.userId = user.id;
-    socket.data.gender = user.gender;         // ← authoritative, from DB
+    socket.data.gender = user.gender;         // authoritative, from DB
     socket.data.displayName = user.display_name;
     next();
   } catch (e) {
@@ -709,10 +788,12 @@ function serialize(msg, viewerId) {
   if (self && msg.type !== 'system') {
     status = msg.readBy.size > 0 ? 'read' : msg.deliveredTo.size > 0 ? 'delivered' : 'sent';
   }
-  return {
+  const out = {
     id: msg.id, chatId: msg.chatId, author: msg.author, self,
     text: msg.text, ts: msg.ts, type: msg.type || 'text', status,
   };
+  if (msg.meta) out.meta = msg.meta;
+  return out;
 }
 
 const chatStateFor = (chat, viewerId) => ({
@@ -776,7 +857,6 @@ function leaveChat(userId, reason) {
   if (chat.memberIds.length === 0) closeChat(chat, 'empty');
   else { broadcastMembers(chat); broadcastSystem(chat, `${session.displayName} left`); }
 
-  // Also close the chat for the peer if this was a 1:1
   if (chat.memberIds.length === 1) {
     closeChat(chat, reason || 'peer_left');
   }
@@ -791,7 +871,7 @@ const removeFromQueues = (userId) => {
 
 function canMatch(aUserId, aGender, bUserId, bGender) {
   if (aUserId === bUserId) return false;
-  if (aGender === bGender) return false;              // ← core rule
+  if (aGender === bGender) return false;
   if (aGender !== 'male' && aGender !== 'female') return false;
   if (bGender !== 'male' && bGender !== 'female') return false;
   return true;
@@ -852,7 +932,6 @@ IO.on('connection', (socket) => {
   const gender = socket.data.gender;
   runtime.connections++;
 
-  // One active socket per user
   const prevSid = userSockets.get(userId);
   if (prevSid && prevSid !== socket.id) {
     const prev = IO.sockets.sockets.get(prevSid);
@@ -887,7 +966,6 @@ IO.on('connection', (socket) => {
     activeChatId: session.activeChatId,
   });
 
-  // Resume an active chat if this is a reconnect
   if (session.activeChatId) {
     const chat = chats.get(session.activeChatId);
     if (chat && chat.memberIds.includes(userId)) {
@@ -903,9 +981,10 @@ IO.on('connection', (socket) => {
   }
 
   socket.data.buckets = {
-    message: new TokenBucket(config.rateLimits.message),
-    event:   new TokenBucket(config.rateLimits.event),
-    report:  new TokenBucket(config.rateLimits.report),
+    message:    new TokenBucket(config.rateLimits.message),
+    attachment: new TokenBucket(config.rateLimits.attachment),
+    event:      new TokenBucket(config.rateLimits.event),
+    report:     new TokenBucket(config.rateLimits.report),
   };
 
   const allow = (bucket) => {
@@ -948,28 +1027,93 @@ IO.on('connection', (socket) => {
     leaveChat(userId, 'left');
   });
 
-  /* ---------------- Messages ---------------- */
+  /* ---------------- Messages (text + attachments) ---------------- */
   socket.on('msg:send', (payload) => {
-    if (!allow('message')) return;
+    const rawType = String(payload?.type || 'text').toLowerCase();
+    const isAttachment = rawType === 'image' || rawType === 'file';
+
+    if (isAttachment) {
+      if (!allow('attachment')) return;
+    } else {
+      if (!allow('message')) return;
+    }
     session.lastActivity = Date.now();
 
     const chatId = String(payload?.chatId || '');
     const chat = chats.get(chatId);
     if (!chat || !chat.memberIds.includes(userId)) return fail(socket, 'not_in_chat');
 
-    const text = cleanText(payload?.text);
-    if (!text) return;
+    /* ---------- Build message content ---------- */
+    let type = 'text';
+    let text = '';
+    let meta = null;
 
+    if (isAttachment) {
+      type = rawType;
+      const raw = typeof payload?.text === 'string' ? payload.text : '';
+      const parsed = parseDataUrl(raw);
+      if (!parsed) {
+        return fail(socket, 'attachment_invalid', 'Attachment is not a valid data URL.');
+      }
+
+      const sizeLimit = type === 'image' ? config.maxImageBytes : config.maxFileBytes;
+      if (parsed.size > sizeLimit) {
+        return fail(
+          socket, 'attachment_too_large',
+          `Attachment too large (max ${Math.round(sizeLimit / 1048576)} MB).`,
+        );
+      }
+
+      if (type === 'image' && !IMAGE_MIMES.has(parsed.mime)) {
+        return fail(socket, 'attachment_invalid', `Unsupported image type: ${parsed.mime}.`);
+      }
+      if (type === 'file' && BLOCKED_FILE_MIMES.has(parsed.mime)) {
+        return fail(socket, 'attachment_invalid', `File type not allowed: ${parsed.mime}.`);
+      }
+
+      /* Per-chat storage cap. Data URLs are stored in msg.text; this prevents
+       * a single chat from accumulating an unbounded amount of RAM. */
+      const currentAttachmentBytes = chat.messages.reduce((n, m) => {
+        if (m.type === 'image' || m.type === 'file') return n + (m.text?.length || 0);
+        return n;
+      }, 0);
+      if (currentAttachmentBytes + raw.length > config.maxChatAttachmentBytes) {
+        return fail(
+          socket, 'attachment_too_large',
+          `Attachment storage limit reached for this chat (${Math.round(config.maxChatAttachmentBytes / 1048576)} MB).`,
+        );
+      }
+
+      /* Trust the server-computed size + MIME; keep the client's filename
+       * (sanitized) and optional caption (cleaned). */
+      meta = {
+        name: sanitizeFilename(payload?.meta?.name),
+        size: parsed.size,
+        mime: parsed.mime,
+      };
+      const caption = cleanText(payload?.meta?.caption, config.maxMessageLength);
+      if (caption) meta.caption = caption;
+
+      text = raw;
+      runtime.attachments++;
+    } else {
+      text = cleanText(payload?.text);
+      if (!text) return;
+    }
+
+    /* ---------- Persist ---------- */
     const msg = {
       id: randomUUID(), chatId, fromUserId: userId, author: session.displayName,
-      text, ts: Date.now(), type: 'text',
+      text, ts: Date.now(), type,
       deliveredTo: new Set(), readBy: new Set(),
       expiresAt: Date.now() + config.retentionMs,
     };
+    if (meta) msg.meta = meta;
     chat.messages.push(msg);
     chat.lastActivity = Date.now();
     runtime.messages++;
 
+    /* ---------- Deliver ---------- */
     let deliveredCount = 0;
     for (const peerId of chat.memberIds) {
       if (peerId === userId) continue;
@@ -1060,11 +1204,25 @@ IO.on('connection', (socket) => {
     if (!peerId) return fail(socket, 'invalid_report', 'No peer to report.');
 
     const messageIds = Array.isArray(payload?.messageIds) ? payload.messageIds : [];
+
+    /* For attachments, store a short human summary instead of the data URL —
+     * dumping 5 MB of base64 into the reports table is wasteful and useless. */
     const excerpt = messageIds
       .map((id) => chat.messages.find((m) => m.id === id))
       .filter((m) => m && m.fromUserId === peerId)
       .slice(0, 10)
-      .map((m) => ({ ts: m.ts, text: m.text.slice(0, 500) }));
+      .map((m) => {
+        if (m.type === 'image' || m.type === 'file') {
+          const sizeLabel = formatBytes(m.meta?.size || 0);
+          const label = m.type === 'image' ? 'Image' : 'File';
+          return {
+            ts: m.ts,
+            type: m.type,
+            text: `[${label}] ${m.meta?.name || 'attachment'} (${sizeLabel})`,
+          };
+        }
+        return { ts: m.ts, text: m.text.slice(0, 500) };
+      });
 
     runtime.reports++;
     await store.insertReport({
@@ -1108,14 +1266,15 @@ IO.on('connection', (socket) => {
 const cleanupTimer = setInterval(() => {
   const now = Date.now();
 
-  // Purge expired messages
+  /* Purge expired messages — this also frees any attachment data URLs
+   * stored in msg.text because the whole message object is removed. */
   for (const chat of chats.values()) {
     if (chat.messages.some((m) => m.expiresAt <= now)) {
       chat.messages = chat.messages.filter((m) => m.expiresAt > now);
     }
   }
 
-  // Drop stale sessions
+  /* Drop stale sessions */
   for (const [sid, s] of [...sessions.entries()]) {
     const stale = !s.connected && now - s.lastActivity > config.idleTimeoutMs;
     if (stale) {
@@ -1124,7 +1283,7 @@ const cleanupTimer = setInterval(() => {
     }
   }
 
-  // Trim empty queues
+  /* Trim empty queues */
   queues.male = queues.male.filter((e) => userSockets.has(e.userId));
   queues.female = queues.female.filter((e) => userSockets.has(e.userId));
 }, 15_000);
@@ -1137,6 +1296,8 @@ server.listen(config.port, () => {
   console.log(`[server] listening on port ${config.port} (${config.nodeEnv})`);
   console.log(`[server] allowed origins: ${config.clientOrigins.join(', ') || '*'}`);
   console.log(`[server] database: ${dbEnabled ? 'Supabase connected' : 'IN-MEMORY (dev only)'}`);
+  console.log(`[server] attachments: images ≤ ${formatBytes(config.maxImageBytes)}, files ≤ ${formatBytes(config.maxFileBytes)}, ` +
+              `per-chat cap ${formatBytes(config.maxChatAttachmentBytes)}, buffer ${formatBytes(config.maxHttpBufferSize)}`);
 });
 
 const shutdown = () => {
