@@ -4,24 +4,28 @@
  *
  * Run:  npm start   (or: node server.js)
  *
- * This process also serves index.html from the directory it is started in,
- * so the frontend and API share one origin. No config.js, no window.__API_URL__.
+ * Serves index.html from the directory it is started in, so the frontend
+ * and API share one origin.
  *
- * ── v2 message schema ──────────────────────────────────────────────────────
- *   {
- *     id, chatId, fromUserId, author, text, ts, type,
- *     meta,          // attachments: { name, size, mime, duration?, caption? }
- *     reactions,     // { [emoji]: [userId, ...] }
- *     replyTo,       // { id, author, preview } | null
- *     editedAt,      // timestamp | null
- *     deletedAt,     // timestamp | null   (text cleared, only marker remains)
- *     deliveredTo, readBy, expiresAt
- *   }
+ * ── WALLET SYSTEM ──────────────────────────────────────────────────────────
+ *   users.balance_cents       int   — current wallet balance (integer cents)
+ *   users.total_spent_cents   int   — lifetime spend
+ *   deposits                  table — pending/approved/rejected deposits
+ *   transactions              table — immutable ledger of every credit/debit
+ *
+ *   • Sending a text message deducts MESSAGE_COST_CENTS.
+ *   • Sending an attachment deducts ATTACHMENT_COST_CENTS.
+ *   • Receiving is free.
+ *   • Deposits are created as 'pending'; admin approval credits the wallet
+ *     (or AUTO_APPROVE_DEPOSITS=true auto-credits in dev).
+ *   • All deductions use an atomic SQL RPC (or a synchronous in-memory update)
+ *     so concurrent sends can never overspend.
  * ───────────────────────────────────────────────────────────────────────────
  */
 
 import 'dotenv/config';
 import http from 'node:http';
+import path from 'node:path';
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import express from 'express';
 import cors from 'cors';
@@ -56,6 +60,15 @@ const config = {
   maxChatAttachmentBytes: num(process.env.MAX_CHAT_ATTACHMENT_BYTES, 30 * 1024 * 1024),
   maxHttpBufferSize:      num(process.env.MAX_HTTP_BUFFER_SIZE, 1e7),
 
+  /* Wallet */
+  messageCostCents:    num(process.env.MESSAGE_COST_CENTS, 1),
+  attachmentCostCents: num(process.env.ATTACHMENT_COST_CENTS, 5),
+  depositMinCents:     num(process.env.DEPOSIT_MIN_CENTS, 100),
+  depositMaxCents:     num(process.env.DEPOSIT_MAX_CENTS, 10000),
+  signupBonusCents:    num(process.env.SIGNUP_BONUS_CENTS, 0),
+  autoApproveDeposits: String(process.env.AUTO_APPROVE_DEPOSITS || '').toLowerCase() === 'true'
+                       && (process.env.NODE_ENV || 'development') !== 'production',
+
   rateLimits: {
     message:    { capacity: 12, refillPerSec: 2 },
     attachment: { capacity: 6,  refillPerSec: 0.5 },
@@ -63,6 +76,7 @@ const config = {
     report:     { capacity: 5,  refillPerSec: 0.05 },
     registerPerHourPerIp: 10,
     loginPer15MinPerIp: 30,
+    depositPerHourPerIp: 20,
   },
 };
 
@@ -107,6 +121,7 @@ function generateDisplayName() {
 
 const USERNAME_RE = /^[a-zA-Z0-9_-]{3,20}$/;
 const PASSWORD_MIN = 6, PASSWORD_MAX = 100;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function cleanText(input, maxLen = config.maxMessageLength) {
   if (typeof input !== 'string') return '';
@@ -126,6 +141,19 @@ function cleanDisplayName(input) {
   if (/[\u0000-\u001F\u007F]/.test(s)) return null;
   if (!/^[\p{L}\p{N} _-]{2,30}$/u.test(s)) return null;
   return s;
+}
+
+function formatBytes(n) {
+  if (!Number.isFinite(n) || n < 0) return '0 B';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / 1024 / 1024).toFixed(2)} MB`;
+}
+
+function formatCents(c) {
+  const n = Number(c) || 0;
+  const sign = n < 0 ? '-' : '';
+  return `${sign}$${(Math.abs(n) / 100).toFixed(2)}`;
 }
 
 /* ---- Attachment helpers ---- */
@@ -174,13 +202,6 @@ function sanitizeFilename(name) {
   return s.slice(0, 200);
 }
 
-function formatBytes(n) {
-  if (!Number.isFinite(n) || n < 0) return '0 B';
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / 1024 / 1024).toFixed(2)} MB`;
-}
-
 /* ==================================================================== *
  *  STORE — Supabase when configured, otherwise in-memory (dev only)
  * ==================================================================== */
@@ -195,9 +216,17 @@ if (!dbEnabled) {
   console.warn('[db] Supabase not configured — using IN-MEMORY store. DATA IS LOST ON RESTART (dev only).');
 }
 
-const mem = { users: new Map(), usersByUsername: new Map(), reports: [], blocks: [] };
+const mem = {
+  users: new Map(),
+  usersByUsername: new Map(),
+  reports: [],
+  blocks: [],
+  transactions: [],
+  deposits: [],
+};
 
 const store = {
+  /* ---- Users ---- */
   async createUser({ username, gender, passwordHash, displayName, avatarColor, avatarEmoji }) {
     if (supabase) {
       const { data, error } = await supabase
@@ -215,6 +244,7 @@ const store = {
       id: randomUUID(), username, gender, password_hash: passwordHash,
       display_name: displayName, avatar_color: avatarColor, avatar_emoji: avatarEmoji,
       token_version: 0, is_suspended: false,
+      balance_cents: 0, total_spent_cents: 0,
       created_at: new Date().toISOString(), last_seen: null,
     };
     mem.users.set(user.id, user);
@@ -281,24 +311,26 @@ const store = {
     }
   },
 
+  /* ---- Reports ---- */
   async insertReport(row) {
     if (supabase) {
       const { data, error } = await supabase.from('reports').insert(row).select('id').single();
       if (error) throw error;
       return data;
     }
-    const report = { ...row, id: randomUUID(), created_at: new Date().toISOString() };
+    const report = { ...row, id: randomUUID(), created_at: new Date().toISOString(), status: row.status || 'open' };
     mem.reports.push(report);
     return report;
   },
 
-  async insertBlock(row) {
+  async updateReportStatus(id, status) {
     if (supabase) {
-      const { error } = await supabase.from('block_events').insert(row);
+      const { error } = await supabase.from('reports').update({ status }).eq('id', id);
       if (error) throw error;
       return;
     }
-    mem.blocks.push({ ...row, created_at: new Date().toISOString() });
+    const r = mem.reports.find((x) => x.id === id);
+    if (r) r.status = status;
   },
 
   async listReports(status) {
@@ -309,313 +341,570 @@ const store = {
       if (error) throw error;
       return data;
     }
-    return status ? mem.reports.filter((r) => r.status === status) : mem.reports.slice(-200).reverse();
+    const rows = status ? mem.reports.filter((r) => r.status === status) : mem.reports;
+    return rows.slice(-200).reverse();
   },
 
-  async updateReport(id, status) {
+  /* ---- Blocks ---- */
+  async insertBlock(row) {
     if (supabase) {
-      const { error } = await supabase.from('reports')
-        .update({ status, reviewed_at: new Date().toISOString() }).eq('id', id);
+      const { error } = await supabase.from('block_events').insert(row);
       if (error) throw error;
       return;
     }
-    const r = mem.reports.find((x) => x.id === id);
-    if (r) r.status = status;
+    mem.blocks.push({ ...row, id: randomUUID(), created_at: new Date().toISOString() });
   },
 
-  async listUsers(limit = 100, offset = 0) {
+  async hasBlock(a, b) {
+    if (!UUID_RE.test(a) || !UUID_RE.test(b)) return false;
     if (supabase) {
-      const { data, error } = await supabase
-        .from('users')
-        .select('id, username, gender, display_name, avatar_color, avatar_emoji, token_version, is_suspended, created_at, last_seen')
-        .order('created_at', { ascending: false })
-        .range(offset, offset + limit - 1);
+      const { data, error } = await supabase.from('block_events')
+        .select('id')
+        .or(`and(blocker_id.eq.${a},blocked_id.eq.${b}),and(blocker_id.eq.${b},blocked_id.eq.${a})`)
+        .limit(1);
+      if (error) return false;
+      return !!(data && data.length);
+    }
+    return mem.blocks.some((bl) =>
+      (bl.blocker_id === a && bl.blocked_id === b) ||
+      (bl.blocker_id === b && bl.blocked_id === a));
+  },
+
+  /* ---- Admin: users / stats ---- */
+  async listUsers(limit = 100) {
+    if (supabase) {
+      const { data, error } = await supabase.from('users').select('*')
+        .order('created_at', { ascending: false }).limit(limit);
       if (error) throw error;
       return data;
     }
-    return [...mem.users.values()]
+    return Array.from(mem.users.values())
       .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-      .slice(offset, offset + limit)
-      .map(({ password_hash, ...rest }) => rest);
+      .slice(0, limit);
   },
 
-  async countByGender() {
+  async countUserStats() {
     if (supabase) {
-      const { data, error } = await supabase.from('users').select('gender');
-      if (error) throw error;
+      const [m, f, s] = await Promise.all([
+        supabase.from('users').select('id', { count: 'exact', head: true }).eq('gender', 'male'),
+        supabase.from('users').select('id', { count: 'exact', head: true }).eq('gender', 'female'),
+        supabase.from('users').select('id', { count: 'exact', head: true }).eq('is_suspended', true),
+      ]);
       return {
-        male: data.filter((u) => u.gender === 'male').length,
-        female: data.filter((u) => u.gender === 'female').length,
+        totalMale: m.count || 0,
+        totalFemale: f.count || 0,
+        suspended: s.count || 0,
       };
     }
-    const users = [...mem.users.values()];
-    return {
-      male: users.filter((u) => u.gender === 'male').length,
-      female: users.filter((u) => u.gender === 'female').length,
-    };
-  },
-
-  async countSuspended() {
-    if (supabase) {
-      const { data, error } = await supabase.from('users').select('is_suspended');
-      if (error) throw error;
-      return data.filter((u) => u.is_suspended).length;
+    let totalMale = 0, totalFemale = 0, suspended = 0;
+    for (const u of mem.users.values()) {
+      if (u.gender === 'male') totalMale++;
+      else if (u.gender === 'female') totalFemale++;
+      if (u.is_suspended) suspended++;
     }
-    return [...mem.users.values()].filter((u) => u.is_suspended).length;
+    return { totalMale, totalFemale, suspended };
+  },
+
+  /* ---- Wallet ---- */
+  async spendBalance(userId, cents) {
+    if (!Number.isInteger(cents) || cents <= 0) return { ok: false, balance: 0 };
+    if (supabase) {
+      const { data, error } = await supabase.rpc('spend_balance', {
+        p_user_id: userId, p_amount: cents,
+      });
+      if (error) { console.error('[spendBalance]', error); return { ok: false, balance: 0 }; }
+      if (!data || !data.length) {
+        const u = await this.getUserById(userId);
+        return { ok: false, balance: u?.balance_cents || 0 };
+      }
+      return { ok: true, balance: data[0].new_balance };
+    }
+    const u = mem.users.get(userId);
+    if (!u || (u.balance_cents || 0) < cents) {
+      return { ok: false, balance: u?.balance_cents || 0 };
+    }
+    u.balance_cents -= cents;
+    u.total_spent_cents = (u.total_spent_cents || 0) + cents;
+    return { ok: true, balance: u.balance_cents };
+  },
+
+  async creditBalance(userId, cents) {
+    if (!Number.isInteger(cents) || cents <= 0) return { ok: false, balance: 0 };
+    if (supabase) {
+      const { data, error } = await supabase.rpc('credit_balance', {
+        p_user_id: userId, p_amount: cents,
+      });
+      if (error) { console.error('[creditBalance]', error); return { ok: false, balance: 0 }; }
+      return { ok: true, balance: data?.[0]?.new_balance ?? 0 };
+    }
+    const u = mem.users.get(userId);
+    if (!u) return { ok: false, balance: 0 };
+    u.balance_cents = (u.balance_cents || 0) + cents;
+    return { ok: true, balance: u.balance_cents };
+  },
+
+  async insertTransaction(row) {
+    if (supabase) {
+      const { error } = await supabase.from('transactions').insert(row);
+      if (error) console.error('[insertTransaction]', error);
+      return;
+    }
+    mem.transactions.push({ ...row, id: randomUUID(), created_at: new Date().toISOString() });
+  },
+
+  async listTransactions(userId, limit = 50) {
+    if (supabase) {
+      const { data, error } = await supabase.from('transactions')
+        .select('*').eq('user_id', userId)
+        .order('created_at', { ascending: false }).limit(limit);
+      if (error) throw error;
+      return data;
+    }
+    return mem.transactions
+      .filter((t) => t.user_id === userId)
+      .slice(-limit).reverse();
+  },
+
+  async totalBalanceCents() {
+    if (supabase) {
+      const { data, error } = await supabase.from('users').select('balance_cents');
+      if (error) return 0;
+      return (data || []).reduce((s, r) => s + (r.balance_cents || 0), 0);
+    }
+    let sum = 0;
+    for (const u of mem.users.values()) sum += (u.balance_cents || 0);
+    return sum;
+  },
+
+  /* ---- Deposits ---- */
+  async createDeposit({ userId, amountCents, method }) {
+    const row = { user_id: userId, amount_cents: amountCents, method: method || 'demo', status: 'pending' };
+    if (supabase) {
+      const { data, error } = await supabase.from('deposits').insert(row).select('*').single();
+      if (error) throw error;
+      return data;
+    }
+    const d = { ...row, id: randomUUID(), created_at: new Date().toISOString(), decided_at: null, decided_by: null };
+    mem.deposits.push(d);
+    return d;
+  },
+
+  async getDeposit(id) {
+    if (!UUID_RE.test(id)) return null;
+    if (supabase) {
+      const { data, error } = await supabase.from('deposits').select('*').eq('id', id).maybeSingle();
+      if (error) throw error;
+      return data;
+    }
+    return mem.deposits.find((d) => d.id === id) || null;
+  },
+
+  async decideDeposit(id, status, decidedBy) {
+    const patch = { status, decided_at: new Date().toISOString(), decided_by: decidedBy || 'admin' };
+    if (supabase) {
+      const { data, error } = await supabase.from('deposits').update(patch).eq('id', id).select('*').single();
+      if (error) throw error;
+      return data;
+    }
+    const d = mem.deposits.find((x) => x.id === id);
+    if (d) Object.assign(d, patch);
+    return d;
+  },
+
+  async listDeposits(status) {
+    if (supabase) {
+      let q = supabase.from('deposits').select('*').order('created_at', { ascending: false }).limit(200);
+      if (status) q = q.eq('status', status);
+      const { data, error } = await q;
+      if (error) throw error;
+      return data;
+    }
+    const rows = status ? mem.deposits.filter((d) => d.status === status) : mem.deposits;
+    return rows.slice(-200).reverse();
   },
 };
 
 /* ==================================================================== *
- *  RUNTIME STATE
+ *  LIVE STATE
  * ==================================================================== */
-const sessions = new Map();
-const userSockets = new Map();
-const chats = new Map();
-const queues = { male: [], female: [] };
-
-const runtime = {
+const live = {
+  socketsByUser: new Map(),
+  onlineUsers: new Map(),        // userId -> { user, sockets: Set }
+  queue: { male: [], female: [] },
+  chats: new Map(),              // chatId -> chat
+  activeChatByUser: new Map(),   // userId -> chatId
+  counters: { matchesMade: 0, reactions: 0, edits: 0, deletes: 0, reports: 0, blocks: 0 },
   startedAt: Date.now(),
-  connections: 0, messages: 0, attachments: 0, rateLimited: 0,
-  reports: 0, blocks: 0, matchesMade: 0, reactions: 0, edits: 0, deletes: 0,
 };
 
-let IO = null;
+let io = null;
 
-/* ==================================================================== *
- *  JWT
- * ==================================================================== */
-const signToken = (user) =>
-  jwt.sign(
-    { userId: user.id, tokenVersion: user.token_version || 0 },
-    config.jwtSecret,
-    { expiresIn: config.jwtExpiry },
-  );
+const isOnline = (id) => {
+  const e = live.onlineUsers.get(id);
+  return !!(e && e.sockets.size > 0);
+};
 
-function verifyToken(token) {
-  try { return jwt.verify(token, config.jwtSecret); }
-  catch { return null; }
+function emitToUser(userId, event, payload) {
+  io.to(`user:${userId}`).emit(event, payload);
+}
+
+function appError(socket, code, message, extra) {
+  socket.emit('app:error', { code, message: message || code, ...(extra || {}) });
+}
+
+function isMember(chat, userId) {
+  return chat.members.some((m) => m.id === userId);
+}
+
+function removeFromQueue(userId) {
+  for (const g of ['male', 'female']) {
+    const i = live.queue[g].indexOf(userId);
+    if (i !== -1) live.queue[g].splice(i, 1);
+  }
+}
+
+/* ---- Serialization ---- */
+function serializeMessage(m, viewerId, chat) {
+  const peer = chat.members.find((x) => x.id !== viewerId);
+  const reactions = Object.entries(m.reactions || {})
+    .map(([emoji, ids]) => ({ emoji, count: ids.length, mine: ids.includes(viewerId) }))
+    .filter((r) => r.count > 0)
+    .sort((a, b) => b.count - a.count);
+
+  const self = m.fromUserId === viewerId;
+  let status = 'sent';
+  if (self && peer) {
+    if (m.readBy.has(peer.id)) status = 'read';
+    else if (m.deliveredTo.has(peer.id)) status = 'delivered';
+  }
+
+  return {
+    id: m.id,
+    chatId: m.chatId,
+    author: m.author,
+    text: m.deletedAt ? '' : m.text,
+    ts: m.ts,
+    type: m.deletedAt ? 'deleted' : m.type,
+    meta: m.deletedAt ? null : m.meta,
+    reactions,
+    replyTo: m.replyTo || null,
+    edited: m.editedAt || null,
+    deleted: !!m.deletedAt,
+    self,
+    status,
+  };
+}
+
+function membersFor(chat, viewerId) {
+  return chat.members.map((m) => ({
+    id: m.id,
+    self: m.id === viewerId,
+    name: m.display_name,
+    avatarColor: m.avatar_color,
+    avatarEmoji: m.avatar_emoji,
+    online: isOnline(m.id),
+    gender: m.gender,
+  }));
+}
+
+function buildChatState(chat, viewerId) {
+  return {
+    chatId: chat.chatId,
+    members: membersFor(chat, viewerId),
+    messages: chat.messages.map((m) => serializeMessage(m, viewerId, chat)),
+    retentionMinutes: Math.round(config.retentionMs / 60000),
+  };
+}
+
+function emitMembers(chat) {
+  for (const m of chat.members) {
+    emitToUser(m.id, 'chat:members', { chatId: chat.chatId, members: membersFor(chat, m.id) });
+  }
+}
+
+/* ---- Chat lifecycle ---- */
+function createChat(a, b) {
+  const chatId = randomUUID();
+  const chat = {
+    chatId,
+    members: [a, b],
+    messages: [],
+    totalAttachmentBytes: 0,
+    createdAt: Date.now(),
+    lastActivity: Date.now(),
+    ended: false,
+    peerLeftTimers: {},
+  };
+  live.chats.set(chatId, chat);
+  live.activeChatByUser.set(a.id, chatId);
+  live.activeChatByUser.set(b.id, chatId);
+  live.counters.matchesMade++;
+
+  emitToUser(a.id, 'match:found', buildChatState(chat, a.id));
+  emitToUser(b.id, 'match:found', buildChatState(chat, b.id));
+}
+
+function detachFromChat(chat, userId) {
+  if (live.activeChatByUser.get(userId) === chat.chatId) {
+    live.activeChatByUser.delete(userId);
+  }
+  if (chat.peerLeftTimers[userId]) {
+    clearTimeout(chat.peerLeftTimers[userId]);
+    delete chat.peerLeftTimers[userId];
+  }
+}
+
+function endChatAll(chat, reason) {
+  if (chat.ended) return;
+  chat.ended = true;
+  for (const m of chat.members) detachFromChat(chat, m.id);
+  for (const m of chat.members) {
+    emitToUser(m.id, 'chat:ended', { chatId: chat.chatId, reason });
+  }
+  live.chats.delete(chat.chatId);
+}
+
+function leaveChat(chatId, userId, reason) {
+  const chat = live.chats.get(chatId);
+  if (!chat || chat.ended) {
+    if (live.activeChatByUser.get(userId) === chatId) live.activeChatByUser.delete(userId);
+    return;
+  }
+  chat.ended = true;
+  for (const m of chat.members) detachFromChat(chat, m.id);
+  const other = chat.members.find((m) => m.id !== userId);
+  emitToUser(userId, 'chat:left');
+  if (other) emitToUser(other.id, 'chat:ended', { chatId, reason });
+  live.chats.delete(chatId);
+}
+
+/* ---- Matching ---- */
+async function handleFind(socket) {
+  const userId = socket.data.userId;
+  const entry = live.onlineUsers.get(userId);
+  const user = entry?.user || socket.data.user;
+  if (!user) return;
+  if (live.activeChatByUser.has(userId)) return;
+  if (live.queue[user.gender].includes(userId)) return;
+
+  const wantGender = user.gender === 'male' ? 'female' : 'male';
+  const q = live.queue[wantGender];
+  let partnerId = null;
+
+  for (let i = 0; i < q.length; i++) {
+    const candId = q[i];
+    if (candId === userId) continue;
+    if (live.activeChatByUser.has(candId)) continue;
+    if (!isOnline(candId)) continue;
+    if (await store.hasBlock(userId, candId)) continue;
+    partnerId = candId;
+    q.splice(i, 1);
+    break;
+  }
+
+  if (partnerId) {
+    const partner = live.onlineUsers.get(partnerId)?.user;
+    if (partner) {
+      createChat(user, partner);
+      return;
+    }
+  }
+
+  live.queue[user.gender].push(userId);
+  socket.emit('match:waiting');
 }
 
 /* ==================================================================== *
- *  EXPRESS
+ *  HTTP + SOCKET SERVER
  * ==================================================================== */
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '32kb' }));
+app.use(cors({ origin: config.clientOrigins.length ? config.clientOrigins : true, credentials: false }));
+app.use(express.json({ limit: '2mb' }));
 
-const origins = config.clientOrigins.length ? config.clientOrigins : true;
-app.use(cors({
-  origin: origins,
-  methods: ['GET', 'POST', 'PATCH'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
-  credentials: false,
-}));
+const httpServer = http.createServer(app);
 
-app.use((req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Referrer-Policy', 'no-referrer');
-  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(self), camera=()');
-  next();
+io = new Server(httpServer, {
+  cors: { origin: config.clientOrigins.length ? config.clientOrigins : true, methods: ['GET', 'POST'] },
+  maxHttpBufferSize: config.maxHttpBufferSize,
+  pingTimeout: 25_000,
+  pingInterval: 25_000,
 });
 
-app.get('/health', (req, res) => {
-  res.json({ ok: true, db: dbEnabled, uptime: Math.floor(process.uptime()) });
-});
+/* ---- HTTP rate limiter ---- */
+const httpLimits = new Map();
+function httpAllow(key, max, windowMs) {
+  const now = Date.now();
+  let e = httpLimits.get(key);
+  if (!e || now > e.resetAt) { e = { count: 0, resetAt: now + windowMs }; httpLimits.set(key, e); }
+  e.count++;
+  return e.count <= max;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, e] of httpLimits) if (now > e.resetAt) httpLimits.delete(k);
+}, 60_000).unref();
 
-/* ---- Static frontend (index.html lives next to server.js) ----
- * Serves the current directory but blocks files that must never be
- * downloadable: server.js, package.json, node_modules, .git, .env. */
-const STATIC_DENY =
-  /^\/(?:server\.js|package(?:-lock)?\.json|\.env(?:\..*)?|node_modules(?:\/|$)|\.git(?:\/|$))/i;
-
-app.use((req, res, next) => {
-  if (STATIC_DENY.test(req.path)) return res.status(404).json({ error: 'not_found' });
-  next();
-});
-
-app.use(express.static('.', {
-  dotfiles: 'ignore',
-  index: 'index.html',
-  setHeaders(res) { res.setHeader('Cache-Control', 'no-cache'); },
-}));
-
-/* Rate limiters per IP */
-const registerBuckets = new Map();
-const loginBuckets = new Map();
-function ipBucket(map, ip, capacity, refillPerSec) {
-  let b = map.get(ip);
-  if (!b) { b = new TokenBucket({ capacity, refillPerSec }); map.set(ip, b); }
-  return b;
+/* ---- Helpers ---- */
+function publicUser(u) {
+  return {
+    id: u.id,
+    username: u.username,
+    gender: u.gender,
+    displayName: u.display_name,
+    avatarColor: u.avatar_color,
+    avatarEmoji: u.avatar_emoji,
+    matchGender: u.gender === 'male' ? 'female' : 'male',
+    balanceCents: u.balance_cents || 0,
+  };
 }
 
-/* ---- Auth middleware ---- */
-async function requireAuth(req, res, next) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-  const payload = verifyToken(token);
-  if (!payload) return res.status(401).json({ error: 'unauthorized' });
+function signToken(user) {
+  return jwt.sign({ uid: user.id, tv: user.token_version || 0 }, config.jwtSecret, { expiresIn: config.jwtExpiry });
+}
 
-  const user = await store.getUserById(payload.userId);
-  if (!user) return res.status(401).json({ error: 'unauthorized' });
-  if ((user.token_version || 0) !== payload.tokenVersion) {
-    return res.status(401).json({ error: 'session_expired' });
+async function authMiddleware(req, res, next) {
+  try {
+    const auth = req.headers.authorization || '';
+    const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+    if (!token) return res.status(401).json({ error: 'unauthorized' });
+    const payload = jwt.verify(token, config.jwtSecret);
+    const user = await store.getUserById(payload.uid);
+    if (!user || user.is_suspended || (user.token_version || 0) !== (payload.tv || 0)) {
+      return res.status(401).json({ error: 'unauthorized' });
+    }
+    req.user = user;
+    next();
+  } catch {
+    res.status(401).json({ error: 'unauthorized' });
   }
-  if (user.is_suspended) return res.status(403).json({ error: 'suspended' });
+}
 
-  req.user = user;
+function adminAuth(req, res, next) {
+  if (!config.adminToken) return res.status(403).json({ error: 'admin_disabled' });
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const a = Buffer.from(token);
+  const b = Buffer.from(config.adminToken);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+    return res.status(401).json({ error: 'unauthorized' });
+  }
   next();
 }
 
-/* ---- User projection ---- */
-const publicUser = (u) => ({
-  id: u.id,
-  username: u.username,
-  gender: u.gender,
-  displayName: u.display_name,
-  matchGender: u.gender === 'male' ? 'female' : 'male',
-  avatarColor: u.avatar_color || AVATAR_COLORS[0],
-  avatarEmoji: u.avatar_emoji || AVATAR_EMOJIS[0],
-});
+function syncProfileToLive(user) {
+  const entry = live.onlineUsers.get(user.id);
+  if (entry) entry.user = user;
+  const sock = live.socketsByUser.get(user.id);
+  if (sock) sock.data.user = user;
+  for (const chat of live.chats.values()) {
+    const idx = chat.members.findIndex((x) => x.id === user.id);
+    if (idx !== -1) chat.members[idx] = user;
+  }
+}
 
-/* ---- Register ---- */
+/* ==================================================================== *
+ *  AUTH ROUTES
+ * ==================================================================== */
 app.post('/auth/register', async (req, res) => {
   try {
-    const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || 'unknown';
-    if (!ipBucket(registerBuckets, ip, config.rateLimits.registerPerHourPerIp, config.rateLimits.registerPerHourPerIp / 3600).take()) {
-      return res.status(429).json({ error: 'rate_limited', message: 'Too many registration attempts. Try again later.' });
+    const ip = req.ip || 'unknown';
+    if (!httpAllow(`reg:${ip}`, config.rateLimits.registerPerHourPerIp, 3_600_000)) {
+      return res.status(429).json({ error: 'rate_limited', message: 'Too many registrations. Try again later.' });
     }
 
-    const body = req.body || {};
-    const username = String(body.username || '').trim();
-    const gender = String(body.gender || '').trim().toLowerCase();
-    const password = String(body.password || '');
-    const confirm = String(body.confirmPassword || '');
+    const usernameRaw = String(req.body?.username || '').trim();
+    const username = usernameRaw.toLowerCase();
+    const gender = String(req.body?.gender || '').toLowerCase();
+    const password = String(req.body?.password || '');
+    const confirmPassword = String(req.body?.confirmPassword || '');
 
-    if (!USERNAME_RE.test(username)) {
-      return res.status(400).json({ error: 'invalid_username', message: 'Username must be 3–20 chars: letters, numbers, _ or -.' });
+    if (!USERNAME_RE.test(usernameRaw)) {
+      return res.status(400).json({ error: 'invalid_username', message: 'Username must be 3–20 chars: letters, numbers, _ or -' });
     }
     if (gender !== 'male' && gender !== 'female') {
-      return res.status(400).json({ error: 'invalid_gender', message: 'Only "male" or "female" are allowed.' });
+      return res.status(400).json({ error: 'invalid_gender', message: 'Gender must be male or female' });
     }
     if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) {
-      return res.status(400).json({ error: 'invalid_password', message: `Password must be ${PASSWORD_MIN}–${PASSWORD_MAX} characters.` });
+      return res.status(400).json({ error: 'invalid_password', message: `Password must be ${PASSWORD_MIN}–${PASSWORD_MAX} characters` });
     }
-    if (password !== confirm) {
-      return res.status(400).json({ error: 'password_mismatch', message: 'Passwords do not match.' });
+    if (password !== confirmPassword) {
+      return res.status(400).json({ error: 'password_mismatch', message: 'Passwords do not match' });
     }
 
     const existing = await store.findUserByUsername(username);
     if (existing) {
-      return res.status(409).json({ error: 'username_taken', message: 'That username is already taken.' });
+      return res.status(409).json({ error: 'username_taken', message: 'That username is already taken' });
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
     const displayName = generateDisplayName();
     const avatarColor = pick(AVATAR_COLORS);
     const avatarEmoji = pick(AVATAR_EMOJIS);
-    const user = await store.createUser({ username, gender, passwordHash, displayName, avatarColor, avatarEmoji });
+
+    const user = await store.createUser({
+      username, gender, passwordHash, displayName, avatarColor, avatarEmoji,
+    });
+
+    if (config.signupBonusCents > 0) {
+      const { balance } = await store.creditBalance(user.id, config.signupBonusCents);
+      await store.insertTransaction({
+        user_id: user.id, kind: 'admin_credit',
+        amount_cents: config.signupBonusCents, ref: null,
+        meta: { reason: 'signup_bonus' },
+      });
+      user.balance_cents = balance;
+    }
 
     const token = signToken(user);
     res.json({ token, user: publicUser(user) });
   } catch (e) {
     console.error('[register]', e);
-    res.status(500).json({ error: 'server_error' });
+    res.status(500).json({ error: 'server_error', message: 'Registration failed' });
   }
 });
 
-/* ---- Login ---- */
 app.post('/auth/login', async (req, res) => {
   try {
-    const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || 'unknown';
-    if (!ipBucket(loginBuckets, ip, config.rateLimits.loginPer15MinPerIp, config.rateLimits.loginPer15MinPerIp / 900).take()) {
+    const ip = req.ip || 'unknown';
+    if (!httpAllow(`login:${ip}`, config.rateLimits.loginPer15MinPerIp, 15 * 60_000)) {
       return res.status(429).json({ error: 'rate_limited', message: 'Too many login attempts. Try again later.' });
     }
 
-    const body = req.body || {};
-    const username = String(body.username || '').trim();
-    const password = String(body.password || '');
+    const username = String(req.body?.username || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
 
     const user = await store.findUserByUsername(username);
-    if (!user) return res.status(401).json({ error: 'invalid_credentials', message: 'Invalid username or password.' });
-    if (user.is_suspended) return res.status(403).json({ error: 'suspended', message: 'This account has been suspended.' });
+    if (!user) return res.status(401).json({ error: 'invalid_credentials', message: 'Invalid username or password' });
 
     const ok = await bcrypt.compare(password, user.password_hash);
-    if (!ok) return res.status(401).json({ error: 'invalid_credentials', message: 'Invalid username or password.' });
+    if (!ok) return res.status(401).json({ error: 'invalid_credentials', message: 'Invalid username or password' });
+
+    if (user.is_suspended) {
+      return res.status(403).json({ error: 'suspended', message: 'This account has been suspended' });
+    }
 
     const token = signToken(user);
     res.json({ token, user: publicUser(user) });
   } catch (e) {
     console.error('[login]', e);
-    res.status(500).json({ error: 'server_error' });
+    res.status(500).json({ error: 'server_error', message: 'Login failed' });
   }
 });
 
-/* ---- Me ---- */
-app.get('/auth/me', requireAuth, (req, res) => {
+app.get('/auth/me', authMiddleware, (req, res) => {
   res.json({ user: publicUser(req.user) });
 });
 
-/* ---- Update profile ---- */
-app.patch('/auth/profile', requireAuth, async (req, res) => {
-  try {
-    const patch = {};
-    if ('displayName' in req.body) {
-      const name = cleanDisplayName(req.body.displayName);
-      if (!name) return res.status(400).json({ error: 'invalid_name', message: '2–30 characters: letters, numbers, spaces, _ or -.' });
-      patch.display_name = name;
-    }
-    if ('avatarColor' in req.body) {
-      const c = String(req.body.avatarColor || '').trim();
-      if (!/^#[0-9a-f]{6}$/i.test(c)) return res.status(400).json({ error: 'invalid_color' });
-      patch.avatar_color = c.toLowerCase();
-    }
-    if ('avatarEmoji' in req.body) {
-      const e = String(req.body.avatarEmoji || '').trim();
-      if (e.length < 1 || e.length > 16) return res.status(400).json({ error: 'invalid_emoji' });
-      patch.avatar_emoji = e;
-    }
-    if (!Object.keys(patch).length) return res.status(400).json({ error: 'no_changes' });
-
-    await store.updateProfile(req.user.id, patch);
-
-    const updated = await store.getUserById(req.user.id);
-
-    const sockId = userSockets.get(req.user.id);
-    if (sockId && IO) {
-      const sock = IO.sockets.sockets.get(sockId);
-      if (sock) {
-        const session = sessions.get(sockId);
-        if (session) {
-          if (patch.display_name) session.displayName = patch.display_name;
-          if (patch.avatar_color) session.avatarColor = patch.avatar_color;
-          if (patch.avatar_emoji) session.avatarEmoji = patch.avatar_emoji;
-          if (session.activeChatId) {
-            const chat = chats.get(session.activeChatId);
-            if (chat) broadcastMembers(chat);
-          }
-        }
-        sock.emit('profile:updated', publicUser(updated));
-      }
-    }
-
-    res.json(publicUser(updated));
-  } catch (e) {
-    console.error('[profile]', e);
-    res.status(500).json({ error: 'server_error' });
-  }
-});
-
-/* ---- Logout ---- */
-app.post('/auth/logout', requireAuth, async (req, res) => {
+app.post('/auth/logout', authMiddleware, async (req, res) => {
   try {
     await store.bumpTokenVersion(req.user.id);
-    const sockId = userSockets.get(req.user.id);
-    if (sockId && IO) {
-      const sock = IO.sockets.sockets.get(sockId);
-      if (sock) { sock.emit('session:revoked'); sock.disconnect(true); }
+    const sock = live.socketsByUser.get(req.user.id);
+    if (sock) {
+      sock.emit('session:revoked', { reason: 'logout' });
+      sock.disconnect(true);
     }
+    removeFromQueue(req.user.id);
     res.json({ ok: true });
   } catch (e) {
     console.error('[logout]', e);
@@ -623,48 +912,184 @@ app.post('/auth/logout', requireAuth, async (req, res) => {
   }
 });
 
-/* ==================================================================== *
- *  ADMIN
- * ==================================================================== */
-function requireAdmin(req, res, next) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-  const expected = config.adminToken;
-  if (!expected || token.length !== expected.length) return res.status(401).json({ error: 'unauthorized' });
-  if (!timingSafeEqual(Buffer.from(token), Buffer.from(expected))) return res.status(401).json({ error: 'unauthorized' });
-  next();
-}
-
-app.get('/admin/stats', requireAdmin, async (req, res) => {
+app.patch('/auth/profile', authMiddleware, async (req, res) => {
   try {
-    const [byGender, suspended] = await Promise.all([store.countByGender(), store.countSuspended()]);
-    const onlineByGender = { male: 0, female: 0 };
-    for (const s of sessions.values()) {
-      if (s.connected) onlineByGender[s.gender]++;
+    const displayName = cleanDisplayName(req.body?.displayName);
+    if (!displayName) {
+      return res.status(400).json({ error: 'invalid_display_name', message: 'Display name must be 2–30 letters, numbers, spaces, _ or -' });
     }
-    const waitingByGender = { male: queues.male.length, female: queues.female.length };
-    const activeChats = [...chats.values()].length;
-    const attachmentsInMemory = [...chats.values()].reduce(
-      (n, c) => n + c.messages.filter((m) => m.type === 'image' || m.type === 'file' || m.type === 'audio').length, 0);
+    const avatarColor = AVATAR_COLORS.includes(req.body?.avatarColor) ? req.body.avatarColor : req.user.avatar_color;
+    const avatarEmoji = AVATAR_EMOJIS.includes(req.body?.avatarEmoji) ? req.body.avatarEmoji : req.user.avatar_emoji;
+
+    await store.updateProfile(req.user.id, {
+      display_name: displayName,
+      avatar_color: avatarColor,
+      avatar_emoji: avatarEmoji,
+    });
+
+    const updated = await store.getUserById(req.user.id);
+    syncProfileToLive(updated);
+
+    emitToUser(req.user.id, 'profile:updated', {
+      displayName: updated.display_name,
+      avatarColor: updated.avatar_color,
+      avatarEmoji: updated.avatar_emoji,
+    });
+
+    const chatId = live.activeChatByUser.get(req.user.id);
+    if (chatId) {
+      const chat = live.chats.get(chatId);
+      if (chat) emitMembers(chat);
+    }
 
     res.json({
-      system: {
-        status: 'operational',
-        uptimeSeconds: Math.floor((Date.now() - runtime.startedAt) / 1000),
-        database: dbEnabled ? 'connected' : 'in-memory only',
-        nodeVersion: process.version,
-        memoryMb: Math.round(process.memoryUsage().rss / 1048576),
+      displayName: updated.display_name,
+      avatarColor: updated.avatar_color,
+      avatarEmoji: updated.avatar_emoji,
+    });
+  } catch (e) {
+    console.error('[profile]', e);
+    res.status(500).json({ error: 'server_error', message: 'Update failed' });
+  }
+});
+
+/* ==================================================================== *
+ *  WALLET ROUTES
+ * ==================================================================== */
+async function settleDeposit(depositId, decision, decidedBy) {
+  const d = await store.getDeposit(depositId);
+  if (!d) return null;
+  if (d.status !== 'pending') return d;             // idempotent
+  const updated = await store.decideDeposit(depositId, decision, decidedBy);
+  if (decision === 'approved') {
+    const { balance } = await store.creditBalance(d.user_id, d.amount_cents);
+    await store.insertTransaction({
+      user_id: d.user_id, kind: 'deposit',
+      amount_cents: d.amount_cents, ref: d.id,
+      meta: { method: d.method, decidedBy },
+    });
+    emitToUser(d.user_id, 'wallet:update', {
+      balanceCents: balance,
+      deltaCents: d.amount_cents,
+      reason: 'deposit',
+    });
+  }
+  return updated;
+}
+
+app.get('/wallet/me', authMiddleware, async (req, res) => {
+  try {
+    const u = await store.getUserById(req.user.id);
+    res.json({
+      balanceCents: u.balance_cents || 0,
+      totalSpentCents: u.total_spent_cents || 0,
+      messageCostCents: config.messageCostCents,
+      attachmentCostCents: config.attachmentCostCents,
+      depositMinCents: config.depositMinCents,
+      depositMaxCents: config.depositMaxCents,
+    });
+  } catch (e) {
+    console.error('[wallet/me]', e);
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+app.get('/wallet/transactions', authMiddleware, async (req, res) => {
+  try {
+    const limit = Math.min(200, Math.max(1, num(req.query.limit, 50)));
+    const transactions = await store.listTransactions(req.user.id, limit);
+    res.json({ transactions });
+  } catch (e) {
+    console.error('[wallet/transactions]', e);
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+app.post('/wallet/deposit', authMiddleware, async (req, res) => {
+  try {
+    const ip = req.ip || 'unknown';
+    if (!httpAllow(`dep:${ip}`, config.rateLimits.depositPerHourPerIp, 3_600_000)) {
+      return res.status(429).json({ error: 'rate_limited', message: 'Too many deposit requests.' });
+    }
+    const amountCents = Math.trunc(Number(req.body?.amountCents));
+    if (!Number.isInteger(amountCents) ||
+        amountCents < config.depositMinCents ||
+        amountCents > config.depositMaxCents) {
+      return res.status(400).json({
+        error: 'invalid_amount',
+        message: `Amount must be between ${formatCents(config.depositMinCents)} and ${formatCents(config.depositMaxCents)}.`,
+      });
+    }
+    const method = String(req.body?.method || 'demo').slice(0, 32);
+
+    // TODO: in production, create a payment intent with your gateway here
+    // and only credit on webhook confirmation. For now we store a pending
+    // deposit that admin (or dev auto-approve) settles.
+    const deposit = await store.createDeposit({ userId: req.user.id, amountCents, method });
+
+    if (config.autoApproveDeposits) {
+      await settleDeposit(deposit.id, 'approved', 'auto');
+    }
+
+    const fresh = await store.getDeposit(deposit.id);
+    res.json({ deposit: fresh });
+  } catch (e) {
+    console.error('[wallet/deposit]', e);
+    res.status(500).json({ error: 'server_error', message: 'Deposit failed' });
+  }
+});
+
+/* ==================================================================== *
+ *  ADMIN ROUTES
+ * ==================================================================== */
+app.get('/admin/stats', adminAuth, async (req, res) => {
+  try {
+    const counts = await store.countUserStats();
+
+    let onlineMale = 0, onlineFemale = 0;
+    for (const entry of live.onlineUsers.values()) {
+      if (!entry.sockets.size) continue;
+      if (entry.user.gender === 'male') onlineMale++;
+      else onlineFemale++;
+    }
+
+    const waitingMale = live.queue.male.filter(isOnline).length;
+    const waitingFemale = live.queue.female.filter(isOnline).length;
+
+    let messagesInMemory = 0, attachmentsInMemory = 0;
+    for (const chat of live.chats.values()) {
+      for (const m of chat.messages) {
+        messagesInMemory++;
+        if (m.type === 'image' || m.type === 'file' || m.type === 'audio') attachmentsInMemory++;
+      }
+    }
+
+    const pendingDeposits = (await store.listDeposits('pending')).length;
+    const totalBalanceCents = await store.totalBalanceCents();
+
+    res.json({
+      registrations: {
+        totalMale: counts.totalMale,
+        totalFemale: counts.totalFemale,
+        suspended: counts.suspended,
       },
-      counters: runtime,
-      registrations: { totalMale: byGender.male, totalFemale: byGender.female, suspended },
       live: {
-        onlineMale: onlineByGender.male,
-        onlineFemale: onlineByGender.female,
-        waitingMale: waitingByGender.male,
-        waitingFemale: waitingByGender.female,
-        activeChats,
-        messagesInMemory: [...chats.values()].reduce((n, c) => n + c.messages.length, 0),
+        onlineMale,
+        onlineFemale,
+        waitingMale,
+        waitingFemale,
+        activeChats: live.chats.size,
+        messagesInMemory,
         attachmentsInMemory,
+      },
+      counters: { ...live.counters },
+      wallet: {
+        pendingDeposits,
+        totalBalanceCents,
+      },
+      system: {
+        uptimeSeconds: Math.floor((Date.now() - live.startedAt) / 1000),
+        database: dbEnabled ? 'supabase' : 'memory',
       },
     });
   } catch (e) {
@@ -673,40 +1098,9 @@ app.get('/admin/stats', requireAdmin, async (req, res) => {
   }
 });
 
-app.get('/admin/users', requireAdmin, async (req, res) => {
+app.get('/admin/reports', adminAuth, async (req, res) => {
   try {
-    const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 100));
-    const offset = Math.max(0, Number(req.query.offset) || 0);
-    const users = await store.listUsers(limit, offset);
-    res.json({ users });
-  } catch (e) {
-    console.error('[admin/users]', e);
-    res.status(500).json({ error: 'server_error' });
-  }
-});
-
-app.post('/admin/users/:id/suspend', requireAdmin, async (req, res) => {
-  try {
-    const suspended = Boolean(req.body?.suspended);
-    await store.setSuspended(req.params.id, suspended);
-    if (suspended) {
-      const sockId = userSockets.get(req.params.id);
-      if (sockId && IO) {
-        const sock = IO.sockets.sockets.get(sockId);
-        if (sock) { sock.emit('session:revoked', { reason: 'suspended' }); sock.disconnect(true); }
-      }
-      await store.bumpTokenVersion(req.params.id);
-    }
-    res.json({ ok: true });
-  } catch (e) {
-    console.error('[admin/suspend]', e);
-    res.status(500).json({ error: 'server_error' });
-  }
-});
-
-app.get('/admin/reports', requireAdmin, async (req, res) => {
-  try {
-    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const status = req.query.status ? String(req.query.status) : undefined;
     const reports = await store.listReports(status);
     res.json({ reports });
   } catch (e) {
@@ -715,13 +1109,13 @@ app.get('/admin/reports', requireAdmin, async (req, res) => {
   }
 });
 
-app.post('/admin/reports/:id', requireAdmin, async (req, res) => {
+app.post('/admin/reports/:id', adminAuth, async (req, res) => {
   try {
     const status = String(req.body?.status || '');
     if (!['open', 'reviewing', 'actioned', 'dismissed'].includes(status)) {
       return res.status(400).json({ error: 'invalid_status' });
     }
-    await store.updateReport(req.params.id, status);
+    await store.updateReportStatus(req.params.id, status);
     res.json({ ok: true });
   } catch (e) {
     console.error('[admin/report]', e);
@@ -729,744 +1123,583 @@ app.post('/admin/reports/:id', requireAdmin, async (req, res) => {
   }
 });
 
-app.get('/admin/conversations', requireAdmin, (req, res) => {
-  res.status(403).json({
-    error: 'forbidden',
-    message: 'Message content is not retained or accessible. Only reported excerpts are stored.',
-  });
+app.get('/admin/users', adminAuth, async (req, res) => {
+  try {
+    const limit = Math.min(500, Math.max(1, num(req.query.limit, 100)));
+    const users = await store.listUsers(limit);
+    res.json({ users });
+  } catch (e) {
+    console.error('[admin/users]', e);
+    res.status(500).json({ error: 'server_error' });
+  }
 });
+
+app.post('/admin/users/:id/suspend', adminAuth, async (req, res) => {
+  try {
+    const suspended = !!req.body?.suspended;
+    await store.setSuspended(req.params.id, suspended);
+
+    if (suspended) {
+      const sock = live.socketsByUser.get(req.params.id);
+      if (sock) {
+        sock.emit('session:revoked', { reason: 'suspended' });
+        sock.disconnect(true);
+      }
+      removeFromQueue(req.params.id);
+      const chatId = live.activeChatByUser.get(req.params.id);
+      if (chatId) {
+        const chat = live.chats.get(chatId);
+        if (chat) endChatAll(chat, 'blocked');
+      }
+    }
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('[admin/suspend]', e);
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+app.post('/admin/users/:id/credit', adminAuth, async (req, res) => {
+  try {
+    const amountCents = Math.trunc(Number(req.body?.amountCents));
+    if (!Number.isInteger(amountCents) || amountCents <= 0 || amountCents > 1_000_000) {
+      return res.status(400).json({ error: 'invalid_amount' });
+    }
+    const { balance } = await store.creditBalance(req.params.id, amountCents);
+    await store.insertTransaction({
+      user_id: req.params.id, kind: 'admin_credit',
+      amount_cents: amountCents, ref: null, meta: { by: 'admin' },
+    });
+    emitToUser(req.params.id, 'wallet:update', {
+      balanceCents: balance, deltaCents: amountCents, reason: 'admin_credit',
+    });
+    res.json({ ok: true, balanceCents: balance });
+  } catch (e) {
+    console.error('[admin/credit]', e);
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+app.get('/admin/deposits', adminAuth, async (req, res) => {
+  try {
+    const status = req.query.status ? String(req.query.status) : undefined;
+    const deposits = await store.listDeposits(status);
+    res.json({ deposits });
+  } catch (e) {
+    console.error('[admin/deposits]', e);
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+app.post('/admin/deposits/:id/approve', adminAuth, async (req, res) => {
+  try {
+    const d = await settleDeposit(req.params.id, 'approved', 'admin');
+    if (!d) return res.status(404).json({ error: 'not_found' });
+    res.json({ deposit: d });
+  } catch (e) {
+    console.error('[admin/deposit approve]', e);
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+app.post('/admin/deposits/:id/reject', adminAuth, async (req, res) => {
+  try {
+    const d = await settleDeposit(req.params.id, 'rejected', 'admin');
+    if (!d) return res.status(404).json({ error: 'not_found' });
+    res.json({ deposit: d });
+  } catch (e) {
+    console.error('[admin/deposit reject]', e);
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+/* ==================================================================== *
+ *  STATIC
+ * ==================================================================== */
+app.get('/health', (req, res) => res.json({ ok: true }));
+app.get('/', (req, res) => res.sendFile(path.join(process.cwd(), 'index.html')));
 
 /* ==================================================================== *
  *  SOCKET.IO
  * ==================================================================== */
-const server = http.createServer(app);
-IO = new Server(server, {
-  cors: { origin: origins, methods: ['GET', 'POST'] },
-  transports: ['websocket', 'polling'],
-  pingInterval: 20_000,
-  pingTimeout: 25_000,
-  maxHttpBufferSize: config.maxHttpBufferSize,
-});
-
-IO.use(async (socket, next) => {
+io.use(async (socket, next) => {
   try {
     const token = socket.handshake.auth?.token;
-    const payload = verifyToken(token);
-    if (!payload) return next(new Error('unauthorized'));
-
-    const user = await store.getUserById(payload.userId);
-    if (!user) return next(new Error('unauthorized'));
-    if ((user.token_version || 0) !== payload.tokenVersion) return next(new Error('session_expired'));
+    if (!token) return next(new Error('unauthorized'));
+    const payload = jwt.verify(token, config.jwtSecret);
+    const user = await store.getUserById(payload.uid);
+    if (!user) return next(new Error('session_expired'));
     if (user.is_suspended) return next(new Error('suspended'));
-
+    if ((user.token_version || 0) !== (payload.tv || 0)) return next(new Error('session_expired'));
+    socket.data.user = user;
     socket.data.userId = user.id;
-    socket.data.gender = user.gender;
-    socket.data.displayName = user.display_name;
-    socket.data.avatarColor = user.avatar_color || AVATAR_COLORS[0];
-    socket.data.avatarEmoji = user.avatar_emoji || AVATAR_EMOJIS[0];
     next();
-  } catch (e) {
-    console.error('[socket auth]', e);
+  } catch {
     next(new Error('unauthorized'));
   }
 });
 
-const sockOfUser = (userId) => {
-  const sid = userSockets.get(userId);
-  return sid ? IO.sockets.sockets.get(sid) : null;
-};
-const emitToUser = (userId, event, data) => sockOfUser(userId)?.emit(event, data);
-const fail = (socket, code, message) => socket.emit('app:error', { code, message: message || code });
-
-/* ---- Chat helpers ---- */
-function membersOf(chat, viewerId) {
-  return chat.memberIds.map((id) => {
-    const s = sessions.get(userSockets.get(id));
-    return {
-      name: s?.displayName || 'Unknown',
-      self: id === viewerId,
-      online: Boolean(s?.connected),
-      avatarColor: s?.avatarColor || AVATAR_COLORS[0],
-      avatarEmoji: s?.avatarEmoji || AVATAR_EMOJIS[0],
-    };
+function on(socket, event, handler) {
+  socket.on(event, async (...args) => {
+    if (!socket.data.buckets.event.take()) return appError(socket, 'rate_limited');
+    try { await handler(...args); }
+    catch (e) { console.error(`[socket:${event}]`, e); appError(socket, 'error', 'Server error'); }
   });
 }
 
-function serialize(msg, viewerId) {
-  const self = msg.fromUserId === viewerId;
-  let status;
-  if (self && msg.type !== 'system' && !msg.deletedAt) {
-    status = msg.readBy.size > 0 ? 'read' : msg.deliveredTo.size > 0 ? 'delivered' : 'sent';
-  }
-  const out = {
-    id: msg.id, chatId: msg.chatId, author: msg.author, self,
-    text: msg.deletedAt ? '' : msg.text,
-    ts: msg.ts,
-    type: msg.deletedAt ? 'deleted' : (msg.type || 'text'),
-    status,
-  };
-  if (msg.meta && !msg.deletedAt) out.meta = msg.meta;
-  if (msg.replyTo) out.replyTo = msg.replyTo;
-  if (msg.editedAt) out.edited = msg.editedAt;
-  if (msg.deletedAt) out.deleted = true;
-  if (msg.reactions && Object.keys(msg.reactions).length) {
-    out.reactions = Object.entries(msg.reactions)
-      .map(([emoji, users]) => ({ emoji, count: users.length, mine: users.includes(viewerId) }))
-      .sort((a, b) => b.count - a.count);
-  }
-  return out;
-}
-
-const chatStateFor = (chat, viewerId) => ({
-  chatId: chat.chatId,
-  members: membersOf(chat, viewerId),
-  messages: chat.messages.map((m) => serialize(m, viewerId)),
-  retentionMinutes: config.retentionMs / 60_000,
-});
-
-function pushSystem(chat, text) {
-  const msg = {
-    id: randomUUID(), chatId: chat.chatId, fromUserId: null, author: 'system',
-    text, ts: Date.now(), type: 'system',
-    deliveredTo: new Set(), readBy: new Set(),
-    expiresAt: Date.now() + config.retentionMs,
-  };
-  chat.messages.push(msg);
-  return msg;
-}
-
-function broadcastMembers(chat) {
-  for (const id of chat.memberIds) {
-    emitToUser(id, 'chat:members', { chatId: chat.chatId, members: membersOf(chat, id) });
-  }
-}
-
-function broadcastSystem(chat, text) {
-  const msg = pushSystem(chat, text);
-  for (const id of chat.memberIds) {
-    emitToUser(id, 'chat:message', serialize(msg, id));
-  }
-}
-
-function closeChat(chat, reason) {
-  if (!chats.has(chat.chatId)) return;
-  for (const id of chat.memberIds) {
-    const sid = userSockets.get(id);
-    const s = sid ? sessions.get(sid) : null;
-    if (s) {
-      if (s.activeChatId === chat.chatId) s.activeChatId = null;
-      if (s.graceTimer) { clearTimeout(s.graceTimer); s.graceTimer = null; }
-    }
-    emitToUser(id, 'chat:ended', { chatId: chat.chatId, reason });
-    sockOfUser(id)?.leave(chat.chatId);
-  }
-  chats.delete(chat.chatId);
-}
-
-function leaveChat(userId, reason) {
-  const sid = userSockets.get(userId);
-  const session = sid ? sessions.get(sid) : null;
-  if (!session?.activeChatId) return;
-  const chat = chats.get(session.activeChatId);
-  if (!chat) { session.activeChatId = null; return; }
-
-  session.activeChatId = null;
-  chat.memberIds = chat.memberIds.filter((id) => id !== userId);
-  sockOfUser(userId)?.leave(chat.chatId);
-  emitToUser(userId, 'chat:left', { chatId: chat.chatId });
-
-  if (chat.memberIds.length === 0) closeChat(chat, 'empty');
-  else { broadcastMembers(chat); broadcastSystem(chat, `${session.displayName} left`); }
-  if (chat.memberIds.length === 1) closeChat(chat, reason || 'peer_left');
-}
-
-/* ---- Matching ---- */
-const removeFromQueues = (userId) => {
-  queues.male = queues.male.filter((e) => e.userId !== userId);
-  queues.female = queues.female.filter((e) => e.userId !== userId);
-};
-
-function canMatch(aUserId, aGender, bUserId, bGender) {
-  if (aUserId === bUserId) return false;
-  if (aGender === bGender) return false;
-  if (aGender !== 'male' && aGender !== 'female') return false;
-  if (bGender !== 'male' && bGender !== 'female') return false;
-  return true;
-}
-
-function startChat(userA, userB) {
-  const chatId = `c_${randomUUID().replace(/-/g, '')}`;
-  const chat = {
-    chatId,
-    memberIds: [userA.userId, userB.userId],
-    createdAt: Date.now(),
-    lastActivity: Date.now(),
-    messages: [],
-  };
-  chats.set(chatId, chat);
-  runtime.matchesMade++;
-
-  for (const u of [userA, userB]) {
-    const s = sessions.get(userSockets.get(u.userId));
-    if (s) {
-      s.activeChatId = chatId;
-      if (s.graceTimer) { clearTimeout(s.graceTimer); s.graceTimer = null; }
-    }
-    sockOfUser(u.userId)?.join(chatId);
-  }
-
-  pushSystem(chat, 'Connected. Messages are deleted automatically after the retention period.');
-  emitToUser(userA.userId, 'match:found', chatStateFor(chat, userA.userId));
-  emitToUser(userB.userId, 'match:found', chatStateFor(chat, userB.userId));
-}
-
-function tryMatchFor(session) {
-  const myGender = session.gender;
-  const targetGender = myGender === 'male' ? 'female' : 'male';
-  const targetQueue = queues[targetGender];
-
-  while (targetQueue.length > 0) {
-    const entry = targetQueue.shift();
-    const candidateSid = userSockets.get(entry.userId);
-    const candidate = candidateSid ? sessions.get(candidateSid) : null;
-    if (!candidate || !candidate.connected) continue;
-    if (candidate.activeChatId) continue;
-    if (candidate.userId === session.userId) continue;
-    if (!canMatch(session.userId, myGender, candidate.userId, candidate.gender)) continue;
-
-    startChat(
-      { userId: session.userId, gender: session.gender },
-      { userId: candidate.userId, gender: candidate.gender },
-    );
-    return true;
-  }
-  return false;
-}
-
-/* ==================================================================== *
- *  CONNECTION
- * ==================================================================== */
-IO.on('connection', (socket) => {
+io.on('connection', (socket) => {
   const userId = socket.data.userId;
-  const gender = socket.data.gender;
-  runtime.connections++;
+  let user = socket.data.user;
 
-  const prevSid = userSockets.get(userId);
-  if (prevSid && prevSid !== socket.id) {
-    const prev = IO.sockets.sockets.get(prevSid);
-    if (prev) { prev.emit('session:replaced'); prev.disconnect(true); }
-    sessions.delete(prevSid);
-  }
-
-  const session = {
-    userId,
-    gender,
-    displayName: socket.data.displayName,
-    avatarColor: socket.data.avatarColor,
-    avatarEmoji: socket.data.avatarEmoji,
-    socketId: socket.id,
-    connected: true,
-    activeChatId: null,
-    blocked: new Set(),
-    graceTimer: null,
-    lastActivity: Date.now(),
-    createdAt: Date.now(),
-    chatsCompleted: 0,
+  socket.data.buckets = {
+    event: new TokenBucket(config.rateLimits.event),
+    message: new TokenBucket(config.rateLimits.message),
+    attachment: new TokenBucket(config.rateLimits.attachment),
+    report: new TokenBucket(config.rateLimits.report),
   };
-  sessions.set(socket.id, session);
-  userSockets.set(userId, socket.id);
+
+  socket.join(`user:${userId}`);
+
+  /* Single active session per account */
+  const existing = live.socketsByUser.get(userId);
+  if (existing && existing.id !== socket.id) {
+    existing.emit('session:replaced');
+    existing.disconnect(true);
+  }
+  live.socketsByUser.set(userId, socket);
+
+  let entry = live.onlineUsers.get(userId);
+  if (!entry) { entry = { user, sockets: new Set() }; live.onlineUsers.set(userId, entry); }
+  entry.user = user;
+  entry.sockets.add(socket);
 
   store.touchLastSeen(userId).catch(() => {});
 
   socket.emit('session:ready', {
-    userId,
-    displayName: session.displayName,
-    gender,
-    matchGender: gender === 'male' ? 'female' : 'male',
-    avatarColor: session.avatarColor,
-    avatarEmoji: session.avatarEmoji,
-    retentionMinutes: config.retentionMs / 60_000,
-    activeChatId: session.activeChatId,
+    displayName: user.display_name,
+    gender: user.gender,
+    matchGender: user.gender === 'male' ? 'female' : 'male',
+    avatarColor: user.avatar_color,
+    avatarEmoji: user.avatar_emoji,
+    balanceCents: user.balance_cents || 0,
+    messageCostCents: config.messageCostCents,
+    attachmentCostCents: config.attachmentCostCents,
+    depositMinCents: config.depositMinCents,
+    depositMaxCents: config.depositMaxCents,
   });
 
-  if (session.activeChatId) {
-    const chat = chats.get(session.activeChatId);
-    if (chat && chat.memberIds.includes(userId)) {
-      socket.join(chat.chatId);
-      socket.emit('chat:state', chatStateFor(chat, userId));
-      for (const id of chat.memberIds) {
-        if (id !== userId) emitToUser(id, 'chat:peerBack', { chatId: chat.chatId, name: session.displayName });
+  /* Resume an active chat after reconnect */
+  const activeChatId = live.activeChatByUser.get(userId);
+  if (activeChatId) {
+    const chat = live.chats.get(activeChatId);
+    if (chat && !chat.ended) {
+      socket.emit('chat:state', buildChatState(chat, userId));
+      if (chat.peerLeftTimers[userId]) {
+        clearTimeout(chat.peerLeftTimers[userId]);
+        delete chat.peerLeftTimers[userId];
       }
-      broadcastMembers(chat);
+      const other = chat.members.find((m) => m.id !== userId);
+      if (other) emitToUser(other.id, 'chat:peerBack', { chatId: chat.chatId, name: user.display_name });
+      emitMembers(chat);
     } else {
-      session.activeChatId = null;
+      live.activeChatByUser.delete(userId);
     }
   }
 
-  socket.data.buckets = {
-    message:    new TokenBucket(config.rateLimits.message),
-    attachment: new TokenBucket(config.rateLimits.attachment),
-    event:      new TokenBucket(config.rateLimits.event),
-    report:     new TokenBucket(config.rateLimits.report),
-  };
-
-  const allow = (bucket) => {
-    if (socket.data.buckets[bucket].take()) return true;
-    runtime.rateLimited++;
-    fail(socket, 'rate_limited', 'You are doing that too fast.');
-    return false;
-  };
-
-  /* ---- Match ---- */
-  socket.on('match:find', () => {
-    if (!allow('event')) return;
-    session.lastActivity = Date.now();
-    if (session.activeChatId) leaveChat(userId, 'left');
-    removeFromQueues(userId);
-    if (tryMatchFor(session)) return;
-    queues[gender].push({ userId, socketId: socket.id });
-    socket.emit('match:waiting');
+  /* ---------------- Matching ---------------- */
+  on(socket, 'match:find', async () => {
+    await handleFind(socket);
   });
 
-  socket.on('match:cancel', () => {
-    removeFromQueues(userId);
+  on(socket, 'match:cancel', () => {
+    removeFromQueue(userId);
     socket.emit('match:cancelled');
   });
 
-  socket.on('match:next', () => {
-    if (!allow('event')) return;
-    if (session.activeChatId) { session.chatsCompleted++; leaveChat(userId, 'skipped'); }
-    removeFromQueues(userId);
-    if (tryMatchFor(session)) return;
-    queues[gender].push({ userId, socketId: socket.id });
-    socket.emit('match:waiting');
-  });
-
-  socket.on('chat:leave', () => {
-    if (session.activeChatId) session.chatsCompleted++;
-    leaveChat(userId, 'left');
-  });
-
-  /* ---- Messages (text + attachments + reply) ---- */
-  socket.on('msg:send', (payload) => {
-    const rawType = String(payload?.type || 'text').toLowerCase();
-    const isAttachment = rawType === 'image' || rawType === 'file' || rawType === 'audio';
-
-    if (isAttachment) {
-      if (!allow('attachment')) return;
-    } else {
-      if (!allow('message')) return;
+  on(socket, 'match:next', async () => {
+    const chatId = live.activeChatByUser.get(userId);
+    if (chatId) {
+      const chat = live.chats.get(chatId);
+      if (chat && !chat.ended) {
+        chat.ended = true;
+        for (const m of chat.members) detachFromChat(chat, m.id);
+        const other = chat.members.find((m) => m.id !== userId);
+        if (other) emitToUser(other.id, 'chat:ended', { chatId, reason: 'skipped' });
+        live.chats.delete(chatId);
+      } else {
+        live.activeChatByUser.delete(userId);
+      }
     }
-    session.lastActivity = Date.now();
+    await handleFind(socket);
+  });
 
-    const chatId = String(payload?.chatId || '');
-    const chat = chats.get(chatId);
-    if (!chat || !chat.memberIds.includes(userId)) return fail(socket, 'not_in_chat');
+  on(socket, 'chat:leave', () => {
+    const chatId = live.activeChatByUser.get(userId);
+    if (!chatId) { socket.emit('chat:left'); return; }
+    leaveChat(chatId, userId, 'peer_left');
+  });
 
-    /* --- Validate reply target --- */
-    let replyTo = null;
+  /* ---------------- Messages (wallet-aware) ---------------- */
+  on(socket, 'msg:send', async (payload) => {
+    const chatId = payload?.chatId;
+    const chat = live.chats.get(chatId);
+    if (!chat || chat.ended || !isMember(chat, userId)) {
+      return appError(socket, 'not_in_chat');
+    }
+
+    const type = ['text', 'image', 'file', 'audio'].includes(payload?.type) ? payload.type : 'text';
+    const clientId = typeof payload?.clientId === 'string' ? payload.clientId.slice(0, 64) : null;
+
+    let text = '';
+    let meta = null;
+    let parsedForAttachment = null;
+
+    /* ---- Validate content FIRST (so failed validation never charges) ---- */
+    if (type === 'text') {
+      if (!socket.data.buckets.message.take()) return appError(socket, 'rate_limited');
+      text = cleanText(payload?.text);
+      if (!text) return appError(socket, 'invalid_message', 'Message is empty');
+    } else {
+      if (!socket.data.buckets.attachment.take()) return appError(socket, 'rate_limited');
+      const parsed = parseDataUrl(payload?.text);
+      if (!parsed) return appError(socket, 'attachment_invalid', 'Unsupported attachment');
+
+      const limit = type === 'image' ? config.maxImageBytes
+                  : type === 'audio' ? config.maxAudioBytes
+                  : config.maxFileBytes;
+
+      if (parsed.size > limit) {
+        return appError(socket, 'attachment_too_large', `Max ${formatBytes(limit)}`);
+      }
+      if (type === 'image' && !IMAGE_MIMES.has(parsed.mime)) {
+        return appError(socket, 'attachment_invalid', 'Unsupported image type');
+      }
+      if (type === 'audio' && !AUDIO_MIMES.has(parsed.mime)) {
+        return appError(socket, 'attachment_invalid', 'Unsupported audio type');
+      }
+      if (type === 'file' && BLOCKED_FILE_MIMES.has(parsed.mime)) {
+        return appError(socket, 'attachment_invalid', 'File type not allowed');
+      }
+      if (chat.totalAttachmentBytes + parsed.size > config.maxChatAttachmentBytes) {
+        return appError(socket, 'attachment_too_large', 'Chat attachment limit reached');
+      }
+
+      text = payload.text;
+      meta = {
+        name: sanitizeFilename(payload?.meta?.name),
+        size: parsed.size,
+        mime: parsed.mime,
+      };
+      if (type === 'audio' && Number.isFinite(Number(payload?.meta?.duration))) {
+        meta.duration = Math.max(0, Math.min(600, Number(payload.meta.duration)));
+      }
+      if (payload?.meta?.caption) {
+        const cap = cleanText(payload.meta.caption, 500);
+        if (cap) meta.caption = cap;
+      }
+      parsedForAttachment = parsed;
+    }
+
+    /* ---- Charge sender ---- */
+    const costCents = (type === 'text') ? config.messageCostCents : config.attachmentCostCents;
+    if (costCents > 0) {
+      const spend = await store.spendBalance(userId, costCents);
+      if (!spend.ok) {
+        return appError(socket, 'insufficient_balance',
+          `Insufficient balance (need ${formatCents(costCents)}).`,
+          { clientId, requiredCents: costCents, balanceCents: spend.balance });
+      }
+      socket.emit('wallet:update', {
+        balanceCents: spend.balance,
+        deltaCents: -costCents,
+        reason: type === 'text' ? 'message' : 'attachment',
+      });
+    }
+
+    /* ---- Resolve reply target ---- */
+    let replySnapshot = null;
     if (payload?.replyTo) {
-      const target = chat.messages.find((m) => m.id === payload.replyTo);
-      if (target && !target.deletedAt) {
-        let preview;
-        if (target.type === 'image') preview = '[Image]';
-        else if (target.type === 'file') preview = '[File]';
-        else if (target.type === 'audio') preview = '[Voice message]';
-        else preview = (target.text || '').slice(0, 100);
-        replyTo = {
-          id: target.id,
-          author: target.author,
-          preview,
+      const orig = chat.messages.find((m) => m.id === payload.replyTo);
+      if (orig) {
+        replySnapshot = {
+          id: orig.id,
+          author: orig.author,
+          preview: orig.deletedAt ? '[Deleted]'
+            : orig.type === 'image' ? '[Image]'
+            : orig.type === 'audio' ? '[Voice message]'
+            : orig.type === 'file' ? '[File]'
+            : orig.text.slice(0, 100),
         };
       }
     }
 
-    /* --- Build message --- */
-    let type = 'text';
-    let text = '';
-    let meta = null;
-
-    if (isAttachment) {
-      type = rawType;
-      const raw = typeof payload?.text === 'string' ? payload.text : '';
-      const parsed = parseDataUrl(raw);
-      if (!parsed) return fail(socket, 'attachment_invalid', 'Attachment is not a valid data URL.');
-
-      const sizeLimit =
-        type === 'image' ? config.maxImageBytes :
-        type === 'audio' ? config.maxAudioBytes :
-                           config.maxFileBytes;
-      if (parsed.size > sizeLimit) {
-        return fail(socket, 'attachment_too_large', `Attachment too large (max ${Math.round(sizeLimit / 1048576)} MB).`);
-      }
-
-      if (type === 'image' && !IMAGE_MIMES.has(parsed.mime)) {
-        return fail(socket, 'attachment_invalid', `Unsupported image type: ${parsed.mime}.`);
-      }
-      if (type === 'audio') {
-        const base = parsed.mime.split(';')[0].trim().toLowerCase();
-        if (!AUDIO_MIMES.has(base) && !base.startsWith('audio/')) {
-          return fail(socket, 'attachment_invalid', `Unsupported audio type: ${parsed.mime}.`);
-        }
-      }
-      if (type === 'file' && BLOCKED_FILE_MIMES.has(parsed.mime)) {
-        return fail(socket, 'attachment_invalid', `File type not allowed: ${parsed.mime}.`);
-      }
-
-      const currentAttachmentBytes = chat.messages.reduce((n, m) => {
-        if (m.type === 'image' || m.type === 'file' || m.type === 'audio') return n + (m.text?.length || 0);
-        return n;
-      }, 0);
-      if (currentAttachmentBytes + raw.length > config.maxChatAttachmentBytes) {
-        return fail(socket, 'attachment_too_large',
-          `Attachment storage limit reached for this chat (${Math.round(config.maxChatAttachmentBytes / 1048576)} MB).`);
-      }
-
-      meta = { name: sanitizeFilename(payload?.meta?.name), size: parsed.size, mime: parsed.mime };
-      const duration = Number(payload?.meta?.duration);
-      if (Number.isFinite(duration) && duration > 0 && duration < 3600) {
-        meta.duration = Math.round(duration * 100) / 100;
-      }
-      const caption = cleanText(payload?.meta?.caption, config.maxMessageLength);
-      if (caption) meta.caption = caption;
-
-      text = raw;
-      runtime.attachments++;
-    } else {
-      text = cleanText(payload?.text);
-      if (!text) return;
-    }
-
-    /* --- Persist --- */
+    /* ---- Store message ---- */
     const msg = {
-      id: randomUUID(), chatId, fromUserId: userId, author: session.displayName,
-      text, ts: Date.now(), type,
-      deliveredTo: new Set(), readBy: new Set(),
-      expiresAt: Date.now() + config.retentionMs,
+      id: randomUUID(),
+      chatId: chat.chatId,
+      fromUserId: userId,
+      author: user.display_name,
+      text,
+      ts: Date.now(),
+      type,
+      meta,
       reactions: {},
-      replyTo,
+      replyTo: replySnapshot,
       editedAt: null,
       deletedAt: null,
+      deliveredTo: new Set(),
+      readBy: new Set(),
+      expiresAt: Date.now() + config.retentionMs,
     };
-    if (meta) msg.meta = meta;
+
     chat.messages.push(msg);
     chat.lastActivity = Date.now();
-    runtime.messages++;
+    if (parsedForAttachment) chat.totalAttachmentBytes += parsedForAttachment.size;
 
-    /* --- Deliver --- */
-    let deliveredCount = 0;
-    for (const peerId of chat.memberIds) {
-      if (peerId === userId) continue;
-      const peerSid = userSockets.get(peerId);
-      const peer = peerSid ? sessions.get(peerSid) : null;
-      if (!peer || !peer.connected) continue;
-      if (peer.blocked.has(userId)) continue;
-      const peerSocket = IO.sockets.sockets.get(peerSid);
-      if (!peerSocket) continue;
-      msg.deliveredTo.add(peerId);
-      deliveredCount++;
-      peerSocket.emit('chat:message', serialize(msg, peerId));
+    /* ---- Ledger row (fire-and-forget) ---- */
+    if (costCents > 0) {
+      store.insertTransaction({
+        user_id: userId,
+        kind: type === 'text' ? 'message' : 'attachment',
+        amount_cents: -costCents,
+        ref: msg.id,
+        meta: { chatId: chat.chatId, type },
+      }).catch(() => {});
     }
 
+    /* ---- Ack + fanout ---- */
     socket.emit('msg:ack', {
-      clientId: payload?.clientId ?? null,
-      id: msg.id, chatId, ts: msg.ts,
-      status: deliveredCount > 0 ? 'delivered' : 'sent',
+      chatId: chat.chatId,
+      clientId,
+      id: msg.id,
+      ts: msg.ts,
+      status: 'sent',
     });
-  });
 
-  /* ---- Reactions ---- */
-  socket.on('msg:react', (payload) => {
-    if (!allow('event')) return;
-    const chatId = String(payload?.chatId || '');
-    const chat = chats.get(chatId);
-    if (!chat || !chat.memberIds.includes(userId)) return fail(socket, 'not_in_chat');
-
-    const messageId = String(payload?.messageId || '');
-    const emoji = String(payload?.emoji || '').slice(0, 16);
-    if (!emoji) return;
-
-    const msg = chat.messages.find((m) => m.id === messageId);
-    if (!msg || msg.deletedAt) return fail(socket, 'invalid_message', 'Message not found.');
-
-    if (!msg.reactions) msg.reactions = {};
-    if (!msg.reactions[emoji]) msg.reactions[emoji] = [];
-
-    const idx = msg.reactions[emoji].indexOf(userId);
-    let added;
-    if (idx >= 0) {
-      msg.reactions[emoji].splice(idx, 1);
-      added = false;
-    } else {
-      msg.reactions[emoji].push(userId);
-      added = true;
+    for (const m of chat.members) {
+      emitToUser(m.id, 'chat:message', serializeMessage(msg, m.id, chat));
     }
-    if (msg.reactions[emoji].length === 0) delete msg.reactions[emoji];
-    runtime.reactions++;
 
-    for (const id of chat.memberIds) {
-      emitToUser(id, 'chat:reaction', {
-        chatId, messageId, emoji, userId,
-        displayName: session.displayName,
-        added,
-      });
+    /* ---- Delivery receipt ---- */
+    const other = chat.members.find((m) => m.id !== userId);
+    if (other && isOnline(other.id)) {
+      msg.deliveredTo.add(other.id);
+      emitToUser(userId, 'msg:status', { chatId: chat.chatId, ids: [msg.id], status: 'delivered' });
     }
   });
 
-  /* ---- Edit ---- */
-  socket.on('msg:edit', (payload) => {
-    if (!allow('event')) return;
-    const chatId = String(payload?.chatId || '');
-    const chat = chats.get(chatId);
-    if (!chat || !chat.memberIds.includes(userId)) return fail(socket, 'not_in_chat');
-
-    const messageId = String(payload?.messageId || '');
-    const text = cleanText(payload?.text);
-    if (!text) return fail(socket, 'invalid_message', 'Message cannot be empty.');
-
-    const msg = chat.messages.find((m) => m.id === messageId);
-    if (!msg) return fail(socket, 'invalid_message', 'Message not found.');
-    if (msg.fromUserId !== userId) return fail(socket, 'invalid_message', 'You can only edit your own messages.');
-    if (msg.deletedAt) return fail(socket, 'invalid_message', 'Cannot edit a deleted message.');
-    if (msg.type !== 'text') return fail(socket, 'invalid_message', 'Only text messages can be edited.');
-
-    msg.text = text;
-    msg.editedAt = Date.now();
-    runtime.edits++;
-
-    for (const id of chat.memberIds) {
-      emitToUser(id, 'chat:edit', { chatId, messageId, text, editedAt: msg.editedAt });
-    }
-  });
-
-  /* ---- Delete ---- */
-  socket.on('msg:delete', (payload) => {
-    if (!allow('event')) return;
-    const chatId = String(payload?.chatId || '');
-    const chat = chats.get(chatId);
-    if (!chat || !chat.memberIds.includes(userId)) return fail(socket, 'not_in_chat');
-
-    const messageId = String(payload?.messageId || '');
-    const msg = chat.messages.find((m) => m.id === messageId);
-    if (!msg) return fail(socket, 'invalid_message', 'Message not found.');
-    if (msg.fromUserId !== userId) return fail(socket, 'invalid_message', 'You can only delete your own messages.');
-    if (msg.deletedAt) return;
-
-    msg.deletedAt = Date.now();
-    msg.text = '';
-    msg.meta = null;
-    msg.reactions = {};
-    runtime.deletes++;
-
-    for (const id of chat.memberIds) {
-      emitToUser(id, 'chat:delete', { chatId, messageId });
-    }
-  });
-
-  /* ---- Read receipts ---- */
-  socket.on('msg:read', (payload) => {
-    const chatId = String(payload?.chatId || '');
-    const chat = chats.get(chatId);
-    if (!chat || !chat.memberIds.includes(userId)) return;
-    const ids = Array.isArray(payload?.ids) ? payload.ids.slice(0, 200) : [];
-    const updated = [];
-    for (const m of chat.messages) {
-      if (ids.includes(m.id) && m.fromUserId && m.fromUserId !== userId && !m.readBy.has(userId)) {
+  on(socket, 'msg:read', (payload) => {
+    const chat = live.chats.get(payload?.chatId);
+    if (!chat || chat.ended || !isMember(chat, userId)) return;
+    const ids = Array.isArray(payload?.ids) ? payload.ids.slice(0, 50) : [];
+    const changed = [];
+    for (const id of ids) {
+      const m = chat.messages.find((x) => x.id === id);
+      if (m && !m.readBy.has(userId)) {
         m.readBy.add(userId);
-        updated.push(m.id);
+        changed.push(id);
       }
     }
-    if (!updated.length) return;
-    const authors = new Set(chat.messages.filter((m) => updated.includes(m.id)).map((m) => m.fromUserId));
-    for (const authorId of authors) {
-      emitToUser(authorId, 'msg:status', { chatId, ids: updated, status: 'read' });
+    if (changed.length) {
+      const other = chat.members.find((m) => m.id !== userId);
+      if (other) emitToUser(other.id, 'msg:status', { chatId: chat.chatId, ids: changed, status: 'read' });
     }
   });
 
-  /* ---- Typing ---- */
-  socket.on('typing', (payload) => {
-    const chatId = String(payload?.chatId || '');
-    const chat = chats.get(chatId);
-    if (!chat || !chat.memberIds.includes(userId)) return;
-    const isTyping = Boolean(payload?.isTyping);
-    for (const peerId of chat.memberIds) {
-      if (peerId === userId) continue;
-      const peerSid = userSockets.get(peerId);
-      const peer = peerSid ? sessions.get(peerSid) : null;
-      if (peer?.blocked.has(userId)) continue;
-      emitToUser(peerId, 'chat:typing', { chatId, name: session.displayName, isTyping });
-    }
-  });
+  on(socket, 'msg:react', (payload) => {
+    const chat = live.chats.get(payload?.chatId);
+    if (!chat || chat.ended || !isMember(chat, userId)) return appError(socket, 'not_in_chat');
+    const m = chat.messages.find((x) => x.id === payload?.messageId);
+    if (!m || m.deletedAt) return;
+    const emoji = typeof payload?.emoji === 'string' ? payload.emoji.slice(0, 16) : '';
+    if (!emoji) return;
 
-  /* ---- Block ---- */
-  socket.on('user:block', async (payload) => {
-    if (!allow('event')) return;
-    const chatId = String(payload?.chatId || '');
-    const chat = chats.get(chatId);
-    if (!chat || !chat.memberIds.includes(userId)) return fail(socket, 'not_in_chat');
-    const peerId = chat.memberIds.find((id) => id !== userId);
-    if (!peerId) return fail(socket, 'block_failed', 'No peer in this chat.');
+    const arr = m.reactions[emoji] || [];
+    const i = arr.indexOf(userId);
+    let added;
+    if (i === -1) { arr.push(userId); added = true; }
+    else { arr.splice(i, 1); added = false; }
 
-    session.blocked.add(peerId);
-    runtime.blocks++;
-    emitToUser(userId, 'user:blocked', {
-      chatId,
-      name: sessions.get(userSockets.get(peerId))?.displayName || 'User',
-    });
-    store.insertBlock({ blocker_id: userId, blocked_id: peerId }).catch(() => {});
-    closeChat(chat, 'blocked');
-  });
+    if (arr.length) m.reactions[emoji] = arr; else delete m.reactions[emoji];
 
-  /* ---- Report ---- */
-  socket.on('report:user', async (payload) => {
-    if (!allow('report')) return;
-    const chatId = String(payload?.chatId || '');
-    const chat = chats.get(chatId);
-    if (!chat || !chat.memberIds.includes(userId)) return fail(socket, 'not_in_chat');
+    live.counters.reactions++;
+    chat.lastActivity = Date.now();
 
-    const reason = cleanText(payload?.reason, 200);
-    if (!reason) return fail(socket, 'invalid_report', 'Please describe the problem.');
-
-    const peerId = chat.memberIds.find((id) => id !== userId);
-    if (!peerId) return fail(socket, 'invalid_report', 'No peer to report.');
-
-    const messageIds = Array.isArray(payload?.messageIds) ? payload.messageIds : [];
-    const excerpt = messageIds
-      .map((id) => chat.messages.find((m) => m.id === id))
-      .filter((m) => m && m.fromUserId === peerId)
-      .slice(0, 10)
-      .map((m) => {
-        if (m.type === 'image' || m.type === 'file' || m.type === 'audio') {
-          const sizeLabel = formatBytes(m.meta?.size || 0);
-          const label = m.type === 'image' ? 'Image' : m.type === 'audio' ? 'Voice' : 'File';
-          return { ts: m.ts, type: m.type, text: `[${label}] ${m.meta?.name || 'attachment'} (${sizeLabel})` };
-        }
-        return { ts: m.ts, text: m.text.slice(0, 500) };
+    for (const mem of chat.members) {
+      emitToUser(mem.id, 'chat:reaction', {
+        chatId: chat.chatId,
+        messageId: m.id,
+        emoji,
+        added,
+        userId,
       });
-
-    runtime.reports++;
-    await store.insertReport({
-      reporter_id: userId, reported_id: peerId, chat_id: chatId,
-      reason, excerpt, status: 'open',
-    }).catch(() => {});
-
-    socket.emit('report:submitted', { ok: true });
+    }
   });
 
-  /* ---- Disconnect ---- */
-  socket.on('disconnect', () => {
-    if (userSockets.get(userId) !== socket.id) return;
-    session.connected = false;
-    userSockets.delete(userId);
-    removeFromQueues(userId);
+  on(socket, 'msg:edit', (payload) => {
+    const chat = live.chats.get(payload?.chatId);
+    if (!chat || chat.ended || !isMember(chat, userId)) return appError(socket, 'not_in_chat');
+    const m = chat.messages.find((x) => x.id === payload?.messageId);
+    if (!m || m.fromUserId !== userId || m.deletedAt || m.type !== 'text') return;
+    const text = cleanText(payload?.text);
+    if (!text) return appError(socket, 'invalid_message', 'Message is empty');
 
-    if (!session.activeChatId) return;
-    const chat = chats.get(session.activeChatId);
-    if (!chat) { session.activeChatId = null; return; }
+    m.text = text;
+    m.editedAt = Date.now();
+    live.counters.edits++;
+    chat.lastActivity = Date.now();
 
-    for (const id of chat.memberIds) {
-      if (id !== userId) emitToUser(id, 'chat:peerLeft', { chatId: chat.chatId, name: session.displayName });
+    for (const mem of chat.members) {
+      emitToUser(mem.id, 'chat:edit', {
+        chatId: chat.chatId,
+        messageId: m.id,
+        text,
+        editedAt: m.editedAt,
+      });
     }
-    session.graceTimer = setTimeout(() => {
-      session.graceTimer = null;
-      const stillThere = chats.get(chat.chatId);
-      if (stillThere && !session.connected) closeChat(stillThere, 'peer_timeout');
+  });
+
+  on(socket, 'msg:delete', (payload) => {
+    const chat = live.chats.get(payload?.chatId);
+    if (!chat || chat.ended || !isMember(chat, userId)) return appError(socket, 'not_in_chat');
+    const m = chat.messages.find((x) => x.id === payload?.messageId);
+    if (!m || m.fromUserId !== userId || m.deletedAt) return;
+
+    if (m.meta?.size) chat.totalAttachmentBytes = Math.max(0, chat.totalAttachmentBytes - m.meta.size);
+    m.deletedAt = Date.now();
+    m.text = '';
+    m.type = 'deleted';
+    m.meta = null;
+    m.reactions = {};
+    live.counters.deletes++;
+    chat.lastActivity = Date.now();
+
+    for (const mem of chat.members) {
+      emitToUser(mem.id, 'chat:delete', { chatId: chat.chatId, messageId: m.id });
+    }
+  });
+
+  on(socket, 'typing', (payload) => {
+    const chat = live.chats.get(payload?.chatId);
+    if (!chat || chat.ended || !isMember(chat, userId)) return;
+    const other = chat.members.find((m) => m.id !== userId);
+    if (other) {
+      emitToUser(other.id, 'chat:typing', {
+        chatId: chat.chatId,
+        name: user.display_name,
+        isTyping: !!payload?.isTyping,
+      });
+    }
+  });
+
+  /* ---------------- Safety ---------------- */
+  on(socket, 'user:block', async (payload) => {
+    const chat = live.chats.get(payload?.chatId);
+    if (!chat || chat.ended || !isMember(chat, userId)) return appError(socket, 'not_in_chat');
+    const other = chat.members.find((m) => m.id !== userId);
+    if (!other) return;
+
+    await store.insertBlock({ blocker_id: userId, blocked_id: other.id });
+    live.counters.blocks++;
+
+    socket.emit('user:blocked', { name: other.display_name });
+    endChatAll(chat, 'blocked');
+  });
+
+  on(socket, 'report:user', async (payload) => {
+    if (!socket.data.buckets.report.take()) return appError(socket, 'rate_limited');
+    const chat = live.chats.get(payload?.chatId);
+    if (!chat || chat.ended || !isMember(chat, userId)) return appError(socket, 'not_in_chat');
+    const other = chat.members.find((m) => m.id !== userId);
+    if (!other) return appError(socket, 'invalid_report', 'No user to report');
+
+    const reason = cleanText(payload?.reason, 300);
+    if (!reason) return appError(socket, 'invalid_report', 'Please describe the problem');
+
+    const ids = Array.isArray(payload?.messageIds) ? payload.messageIds.slice(-5) : [];
+    const excerpt = chat.messages
+      .filter((m) => ids.includes(m.id))
+      .map((m) => ({ id: m.id, text: (m.text || '').slice(0, 300) }));
+
+    await store.insertReport({
+      reporter_id: userId,
+      reported_id: other.id,
+      reason,
+      excerpt,
+      status: 'open',
+    });
+    live.counters.reports++;
+    socket.emit('report:submitted');
+  });
+
+  /* ---------------- Disconnect ---------------- */
+  socket.on('disconnect', () => {
+    const e = live.onlineUsers.get(userId);
+    if (e) {
+      e.sockets.delete(socket);
+      if (e.sockets.size === 0) live.onlineUsers.delete(userId);
+    }
+    if (live.socketsByUser.get(userId) === socket) live.socketsByUser.delete(userId);
+
+    removeFromQueue(userId);
+
+    const chatId = live.activeChatByUser.get(userId);
+    if (!chatId) return;
+    const chat = live.chats.get(chatId);
+    if (!chat || chat.ended) return;
+
+    const other = chat.members.find((m) => m.id !== userId);
+    if (other) emitToUser(other.id, 'chat:peerLeft', { chatId, name: user.display_name });
+    emitMembers(chat);
+
+    if (chat.peerLeftTimers[userId]) clearTimeout(chat.peerLeftTimers[userId]);
+    chat.peerLeftTimers[userId] = setTimeout(() => {
+      if (chat.ended) return;
+      if (isOnline(userId)) return;
+      endChatAll(chat, 'peer_timeout');
     }, config.reconnectGraceMs);
-    session.graceTimer.unref?.();
   });
 });
 
 /* ==================================================================== *
- *  CLEANUP
+ *  HOUSEKEEPING
  * ==================================================================== */
-const cleanupTimer = setInterval(() => {
+setInterval(() => {
   const now = Date.now();
-  for (const chat of chats.values()) {
-    if (chat.messages.some((m) => m.expiresAt <= now)) {
-      chat.messages = chat.messages.filter((m) => m.expiresAt > now);
+
+  for (const chat of live.chats.values()) {
+    if (!chat.messages.length) continue;
+    let removedBytes = 0;
+    chat.messages = chat.messages.filter((m) => {
+      if (m.expiresAt && m.expiresAt <= now) {
+        if (m.meta?.size) removedBytes += m.meta.size;
+        return false;
+      }
+      return true;
+    });
+    if (removedBytes) chat.totalAttachmentBytes = Math.max(0, chat.totalAttachmentBytes - removedBytes);
+  }
+
+  for (const chat of live.chats.values()) {
+    if (chat.ended) continue;
+    if (now - chat.lastActivity > config.idleTimeoutMs) {
+      endChatAll(chat, 'empty');
     }
   }
-  for (const [sid, s] of [...sessions.entries()]) {
-    const stale = !s.connected && now - s.lastActivity > config.idleTimeoutMs;
-    if (stale) {
-      if (s.graceTimer) clearTimeout(s.graceTimer);
-      sessions.delete(sid);
-    }
-  }
-  queues.male = queues.male.filter((e) => userSockets.has(e.userId));
-  queues.female = queues.female.filter((e) => userSockets.has(e.userId));
-}, 15_000);
-cleanupTimer.unref?.();
+}, 30_000).unref();
 
 /* ==================================================================== *
  *  START
  * ==================================================================== */
-server.listen(config.port, () => {
-  console.log(`[server] listening on port ${config.port} (${config.nodeEnv})`);
-  console.log(`[server] allowed origins: ${config.clientOrigins.join(', ') || '*'}`);
-  console.log(`[server] database: ${dbEnabled ? 'Supabase connected' : 'IN-MEMORY (dev only)'}`);
-  console.log(`[server] attachments: images ≤ ${formatBytes(config.maxImageBytes)}, ` +
-              `audio ≤ ${formatBytes(config.maxAudioBytes)}, files ≤ ${formatBytes(config.maxFileBytes)}`);
+httpServer.listen(config.port, () => {
+  console.log(`[veil] listening on http://localhost:${config.port}`);
+  console.log(`[veil] database: ${dbEnabled ? 'supabase' : 'in-memory (dev only)'}`);
+  console.log(`[veil] message cost: ${formatCents(config.messageCostCents)}, attachment cost: ${formatCents(config.attachmentCostCents)}`);
+  console.log(`[veil] auto-approve deposits: ${config.autoApproveDeposits ? 'ON (dev)' : 'OFF'}`);
+  console.log(`[veil] admin dashboard: http://localhost:${config.port}/?admin`);
 });
 
-const shutdown = () => {
-  console.log('[server] shutting down…');
-  clearInterval(cleanupTimer);
-  IO.close();
-  server.close(() => process.exit(0));
-  setTimeout(() => process.exit(0), 5000).unref();
-};
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);
-
-/* ==================================================================== *
- *  SUPABASE SQL — v2 schema (run once in the Supabase SQL editor)
- * ==================================================================== *
- *
- * -- Migration for existing databases:
- * alter table public.users add column if not exists avatar_color text default '#7c5cff';
- * alter table public.users add column if not exists avatar_emoji text default '😀';
- *
- * -- Fresh install:
- * create extension if not exists "pgcrypto";
- *
- * create table if not exists public.users (
- *   id             uuid primary key default gen_random_uuid(),
- *   username       text unique not null check (username ~ '^[a-zA-Z0-9_-]{3,20}$'),
- *   gender         text not null check (gender in ('male','female')),
- *   password_hash  text not null,
- *   display_name   text not null,
- *   avatar_color   text default '#7c5cff',
- *   avatar_emoji   text default '😀',
- *   token_version  integer not null default 0,
- *   is_suspended   boolean not null default false,
- *   created_at     timestamptz not null default now(),
- *   last_seen      timestamptz
- * );
- *
- * create table if not exists public.reports (
- *   id           uuid primary key default gen_random_uuid(),
- *   reporter_id  uuid not null references public.users(id) on delete cascade,
- *   reported_id  uuid not null references public.users(id) on delete cascade,
- *   chat_id      text,
- *   reason       text not null,
- *   excerpt      jsonb not null default '[]'::jsonb,
- *   status       text not null default 'open'
- *                check (status in ('open','reviewing','actioned','dismissed')),
- *   created_at   timestamptz not null default now(),
- *   reviewed_at  timestamptz
- * );
- *
- * create table if not exists public.block_events (
- *   id          uuid primary key default gen_random_uuid(),
- *   blocker_id  uuid not null references public.users(id) on delete cascade,
- *   blocked_id  uuid not null references public.users(id) on delete cascade,
- *   created_at  timestamptz not null default now()
- * );
- *
- * alter table public.users        enable row level security;
- * alter table public.reports      enable row level security;
- * alter table public.block_events enable row level security;
- *
- * -- The service role key bypasses RLS, so no policies are required.
- */
+process.on('SIGTERM', () => {
+  console.log('[veil] shutting down…');
+  io.close(() => httpServer.close(() => process.exit(0)));
+});
