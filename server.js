@@ -4,13 +4,11 @@
  *
  * Run:  npm start   (or: node server.js)
  *
- * Serves index.html from the directory it is started in, so the frontend
- * and API share one origin.
- *
  * ── WALLET SYSTEM ──────────────────────────────────────────────────────────
  *   users.balance_cents       int   — current wallet balance (integer cents)
  *   users.total_spent_cents   int   — lifetime spend
  *   deposits                  table — pending/approved/rejected deposits
+ *                                     (includes optional proof_url for photo proof)
  *   transactions              table — immutable ledger of every credit/debit
  *
  *   • Sending a text message deducts MESSAGE_COST_CENTS.
@@ -18,8 +16,34 @@
  *   • Receiving is free.
  *   • Deposits are created as 'pending'; admin approval credits the wallet
  *     (or AUTO_APPROVE_DEPOSITS=true auto-credits in dev).
+ *   • Users can attach a photo proof (base64 data URL) to a deposit;
+ *     the admin dashboard (admin.html) shows the image for review.
  *   • All deductions use an atomic SQL RPC (or a synchronous in-memory update)
  *     so concurrent sends can never overspend.
+ *
+ * ── REQUIRED SQL (run once in Supabase) ────────────────────────────────────
+ *   ALTER TABLE deposits ADD COLUMN IF NOT EXISTS proof_url text;
+ *
+ *   -- Atomic balance mutation RPCs:
+ *   create or replace function spend_balance(p_user_id uuid, p_amount int)
+ *   returns table(new_balance int) language plpgsql as $$
+ *   begin
+ *     update users
+ *        set balance_cents = balance_cents - p_amount,
+ *            total_spent_cents = total_spent_cents + p_amount
+ *      where id = p_user_id and balance_cents >= p_amount
+ *      returning balance_cents into new_balance;
+ *     return next;
+ *   end $$;
+ *
+ *   create or replace function credit_balance(p_user_id uuid, p_amount int)
+ *   returns table(new_balance int) language plpgsql as $$
+ *   begin
+ *     update users set balance_cents = balance_cents + p_amount
+ *      where id = p_user_id
+ *      returning balance_cents into new_balance;
+ *     return next;
+ *   end $$;
  * ───────────────────────────────────────────────────────────────────────────
  */
 
@@ -68,6 +92,9 @@ const config = {
   signupBonusCents:    num(process.env.SIGNUP_BONUS_CENTS, 0),
   autoApproveDeposits: String(process.env.AUTO_APPROVE_DEPOSITS || '').toLowerCase() === 'true'
                        && (process.env.NODE_ENV || 'development') !== 'production',
+
+  /* ✦ PROOF — deposit photo proof limits */
+  maxProofBytes:       num(process.env.MAX_PROOF_BYTES, 5 * 1024 * 1024),
 
   rateLimits: {
     message:    { capacity: 12, refillPerSec: 2 },
@@ -477,14 +504,27 @@ const store = {
   },
 
   /* ---- Deposits ---- */
-  async createDeposit({ userId, amountCents, method }) {
-    const row = { user_id: userId, amount_cents: amountCents, method: method || 'demo', status: 'pending' };
+  /* ✦ PROOF — createDeposit now accepts proofUrl (base64 data URL, or null) */
+  async createDeposit({ userId, amountCents, method, proofUrl }) {
+    const row = {
+      user_id: userId,
+      amount_cents: amountCents,
+      method: method || 'demo',
+      status: 'pending',
+      proof_url: proofUrl || null,
+    };
     if (supabase) {
       const { data, error } = await supabase.from('deposits').insert(row).select('*').single();
       if (error) throw error;
       return data;
     }
-    const d = { ...row, id: randomUUID(), created_at: new Date().toISOString(), decided_at: null, decided_by: null };
+    const d = {
+      ...row,
+      id: randomUUID(),
+      created_at: new Date().toISOString(),
+      decided_at: null,
+      decided_by: null,
+    };
     mem.deposits.push(d);
     return d;
   },
@@ -721,7 +761,8 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use(cors({ origin: config.clientOrigins.length ? config.clientOrigins : true, credentials: false }));
-app.use(express.json({ limit: '2mb' }));
+/* ✦ PROOF — larger JSON body to fit a base64 proof image (up to ~7 MB overhead) */
+app.use(express.json({ limit: '8mb' }));
 
 const httpServer = http.createServer(app);
 
@@ -1005,6 +1046,7 @@ app.get('/wallet/transactions', authMiddleware, async (req, res) => {
   }
 });
 
+/* ✦ PROOF — deposit endpoint now validates & stores an optional proof image */
 app.post('/wallet/deposit', authMiddleware, async (req, res) => {
   try {
     const ip = req.ip || 'unknown';
@@ -1022,10 +1064,35 @@ app.post('/wallet/deposit', authMiddleware, async (req, res) => {
     }
     const method = String(req.body?.method || 'demo').slice(0, 32);
 
+    /* --- ✦ PROOF validation --- */
+    let proofUrl = null;
+    const proofDataUrl = req.body?.proofDataUrl;
+    if (proofDataUrl != null && proofDataUrl !== '') {
+      const parsed = parseDataUrl(proofDataUrl);
+      if (!parsed) {
+        return res.status(400).json({ error: 'invalid_proof', message: 'Proof image is invalid.' });
+      }
+      if (parsed.size > config.maxProofBytes) {
+        return res.status(400).json({
+          error: 'proof_too_large',
+          message: `Proof image must be under ${formatBytes(config.maxProofBytes)}.`,
+        });
+      }
+      if (!IMAGE_MIMES.has(parsed.mime)) {
+        return res.status(400).json({
+          error: 'invalid_proof_type',
+          message: 'Proof must be a JPEG, PNG, WebP, GIF or BMP image.',
+        });
+      }
+      proofUrl = proofDataUrl;
+    }
+
     // TODO: in production, create a payment intent with your gateway here
     // and only credit on webhook confirmation. For now we store a pending
     // deposit that admin (or dev auto-approve) settles.
-    const deposit = await store.createDeposit({ userId: req.user.id, amountCents, method });
+    const deposit = await store.createDeposit({
+      userId: req.user.id, amountCents, method, proofUrl,
+    });
 
     if (config.autoApproveDeposits) {
       await settleDeposit(deposit.id, 'approved', 'auto');
@@ -1218,6 +1285,9 @@ app.post('/admin/deposits/:id/reject', adminAuth, async (req, res) => {
  * ==================================================================== */
 app.get('/health', (req, res) => res.json({ ok: true }));
 app.get('/', (req, res) => res.sendFile(path.join(process.cwd(), 'index.html')));
+/* ✦ PROOF — serve admin.html from the same directory */
+app.get('/admin', (req, res) => res.sendFile(path.join(process.cwd(), 'admin.html')));
+app.get('/admin.html', (req, res) => res.sendFile(path.join(process.cwd(), 'admin.html')));
 
 /* ==================================================================== *
  *  SOCKET.IO
@@ -1696,7 +1766,8 @@ httpServer.listen(config.port, () => {
   console.log(`[veil] database: ${dbEnabled ? 'supabase' : 'in-memory (dev only)'}`);
   console.log(`[veil] message cost: ${formatCents(config.messageCostCents)}, attachment cost: ${formatCents(config.attachmentCostCents)}`);
   console.log(`[veil] auto-approve deposits: ${config.autoApproveDeposits ? 'ON (dev)' : 'OFF'}`);
-  console.log(`[veil] admin dashboard: http://localhost:${config.port}/?admin`);
+  console.log(`[veil] max proof image: ${formatBytes(config.maxProofBytes)}`);
+  console.log(`[veil] admin dashboard: http://localhost:${config.port}/admin`);
 });
 
 process.on('SIGTERM', () => {
