@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Veil Admin · Deposits</title>
+<style>
+:root{
+  --bg:#0a0c12; --panel:#12151d; --panel2:#171b26; --panel3:#1d2230;
+  --border:#242a3a; --border2:#30384d;
+  --text:#e7eaf2; --muted:#8a92a8; --dim:#5f6880;
+  --accent:#7c5cff; --accent2:#22d3ee;
+  --ok:#10b981; --bad:#ef4444; --warn:#f59e0b;
+  --font:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:14px/1.5 var(--font);-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer}
+input{font:inherit}
+
+/* ===== LOGIN ===== */
+#login-gate{position:fixed;inset:0;display:grid;place-items:center;padding:24px;
+  background:radial-gradient(1200px 600px at 50% -10%,#1a1f3a 0%,#0a0c12 60%)}
+.login-card{width:100%;max-width:380px;background:var(--panel);border:1px solid var(--border);
+  border-radius:16px;padding:28px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.login-card h1{margin:0 0 6px;font-size:20px;letter-spacing:-.01em}
+.login-card .sub{color:var(--muted);margin:0 0 20px;font-size:13px}
+#token-input{width:100%;background:var(--panel2);border:1px solid var(--border);
+  color:var(--text);border-radius:10px;padding:11px 13px;outline:none;transition:border-color .15s}
+#token-input:focus{border-color:var(--accent)}
+#login-btn{width:100%;margin-top:12px;background:linear-gradient(135deg,var(--accent),#5b46d8);
+  color:#fff;border:0;border-radius:10px;padding:11px;font-weight:600;transition:opacity .15s}
+#login-btn:hover{opacity:.9}
+#login-btn:disabled{opacity:.5;cursor:not-allowed}
+.login-err{color:var(--bad);font-size:12.5px;min-height:18px;margin:10px 0 0}
+
+/* ===== APP LAYOUT ===== */
+#app[hidden]{display:none}
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:20px;
+  padding:12px 20px;background:rgba(10,12,18,.88);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--border)}
+.brand{font-weight:700;font-size:15px;letter-spacing:-.01em}
+.badge{display:inline-block;margin-left:6px;padding:2px 7px;border-radius:6px;
+  background:var(--accent);color:#fff;font-size:10.5px;font-weight:600;letter-spacing:.02em;
+  text-transform:uppercase;vertical-align:2px}
+.tabs{display:flex;gap:4px;margin-left:12px}
+.tabs button{background:transparent;color:var(--muted);border:0;padding:7px 14px;
+  border-radius:8px;font-weight:500;transition:all .15s}
+.tabs button:hover{color:var(--text);background:var(--panel2)}
+.tabs button.active{color:var(--text);background:var(--panel3)}
+.topbar-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.ghost{background:transparent;color:var(--muted);border:1px solid var(--border);
+  padding:7px 12px;border-radius:8px;transition:all .15s;font-size:13px}
+.ghost:hover{color:var(--text);border-color:var(--border2);background:var(--panel2)}
+.pill{font-size:12px;color:var(--muted);padding:4px 10px;border-radius:999px;
+  background:var(--panel2);border:1px solid var(--border);font-variant-numeric:tabular-nums}
+
+.stats-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+  gap:12px;padding:16px 20px}
+.stat{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.stat .label{font-size:11.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;
+  font-weight:600;margin-bottom:6px}
+.stat .value{font-size:22px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat.highlight .value{color:var(--accent2)}
+.stat.danger .value{color:var(--warn)}
+
+.content{padding:0 20px 40px;max-width:1400px;margin:0 auto}
+.content[hidden]{display:none}
+.panel-header{display:flex;align-items:center;gap:14px;margin:8px 0 16px;flex-wrap:wrap}
+.panel-header h2{margin:0;font-size:17px;letter-spacing:-.01em}
+.panel-header input{flex:1;min-width:180px;max-width:320px;background:var(--panel2);
+  border:1px solid var(--border);color:var(--text);border-radius:9px;padding:9px 12px;outline:none}
+.panel-header input:focus{border-color:var(--accent)}
+.filter-group{display:flex;gap:6px;margin-left:auto}
+.chip{background:var(--panel2);color:var(--muted);border:1px solid var(--border);
+  padding:6px 12px;border-radius:999px;font-size:12.5px;font-weight:500;transition:all .15s}
+.chip:hover{color:var(--text)}
+.chip.active{background:var(--accent);color:#fff;border-color:transparent}
+
+/* ===== LIST / CARDS ===== */
+.list{display:flex;flex-direction:column;gap:10px}
+.empty{padding:40px 20px;text-align:center;color:var(--dim);font-size:13px;
+  border:1px dashed var(--border);border-radius:12px}
+.spinner{display:inline-block;width:14px;height:14px;border:2px solid var(--border2);
+  border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.deposit-card{display:grid;grid-template-columns:140px 1fr auto;gap:16px;
+  background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px;
+  transition:border-color .15s}
+.deposit-card:hover{border-color:var(--border2)}
+.deposit-card .proof{width:140px;height:140px;border-radius:9px;overflow:hidden;
+  background:var(--panel2);border:1px solid var(--border);display:grid;place-items:center;
+  cursor:zoom-in;position:relative}
+.deposit-card .proof img{width:100%;height:100%;object-fit:cover;display:block}
+.deposit-card .proof .no-proof{font-size:11.5px;color:var(--dim);text-align:center;padding:8px}
+.deposit-card .details{display:flex;flex-direction:column;gap:4px;min-width:0}
+.deposit-card .row1{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.deposit-card .amount{font-size:20px;font-weight:700;letter-spacing:-.02em;color:var(--accent2)}
+.deposit-card .meta{font-size:12.5px;color:var(--muted);font-family:var(--mono)}
+.deposit-card .user{font-weight:600;color:var(--text);font-size:13px}
+.deposit-card .user .uid{color:var(--dim);font-weight:400;font-family:var(--mono);font-size:11.5px;margin-left:4px}
+.deposit-card .actions{display:flex;flex-direction:column;gap:6px;justify-content:center}
+
+.status-badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;
+  font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.status-badge.pending{background:rgba(245,158,11,.15);color:#fbbf24;border:1px solid rgba(245,158,11,.3)}
+.status-badge.approved{background:rgba(16,185,129,.15);color:#34d399;border:1px solid rgba(16,185,129,.3)}
+.status-badge.rejected{background:rgba(239,68,68,.15);color:#f87171;border:1px solid rgba(239,68,68,.3)}
+
+.btn{padding:7px 12px;border-radius:8px;border:1px solid var(--border);font-weight:600;
+  font-size:12.5px;transition:all .15s;background:var(--panel2);color:var(--text);white-space:nowrap}
+.btn:hover{border-color:var(--border2)}
+.btn.approve{background:rgba(16,185,129,.15);border-color:rgba(16,185,129,.35);color:#34d399}
+.btn.approve:hover{background:rgba(16,185,129,.25)}
+.btn.reject{background:rgba(239,68,68,.15);border-color:rgba(239,68,68,.35);color:#f87171}
+.btn.reject:hover{background:rgba(239,68,68,.25)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* users */
+.user-card{display:flex;align-items:center;gap:12px;background:var(--panel);
+  border:1px solid var(--border);border-radius:12px;padding:12px 14px}
+.avatar{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;
+  font-size:18px;flex-shrink:0}
+.user-card .info{flex:1;min-width:0}
+.user-card .name{font-weight:600;font-size:13.5px}
+.user-card .sub{font-size:12px;color:var(--muted);font-family:var(--mono)}
+.user-card .balance{font-weight:700;font-variant-numeric:tabular-nums;color:var(--accent2)}
+.user-card .actions{display:flex;gap:6px}
+
+.report-card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px}
+.report-card .head{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+.report-card .reason{font-size:13.5px;line-height:1.5;white-space:pre-wrap;margin-bottom:8px}
+.report-card .excerpt{background:var(--panel2);border:1px solid var(--border);border-radius:8px;
+  padding:8px 10px;font-size:12px;color:var(--muted);margin-bottom:10px;max-height:120px;overflow:auto}
+.report-card .excerpt div{padding:2px 0}
+.report-card .actions{display:flex;gap:6px;flex-wrap:wrap}
+
+/* lightbox */
+.lightbox{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.92);
+  display:grid;place-items:center;padding:20px;cursor:zoom-out}
+.lightbox[hidden]{display:none}
+.lightbox img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px;
+  box-shadow:0 20px 60px rgba(0,0,0,.8)}
+.lightbox-close{position:absolute;top:16px;right:16px;width:38px;height:38px;border-radius:10px;
+  background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#fff;
+  font-size:22px;line-height:1;display:grid;place-items:center}
+
+/* toast */
+.toast{position:fixed;bottom:24px;right:24px;z-index:200;background:var(--panel3);
+  border:1px solid var(--border2);border-radius:10px;padding:11px 16px;font-size:13px;
+  box-shadow:0 12px 40px rgba(0,0,0,.5);opacity:0;transform:translateY(8px);
+  transition:all .2s;pointer-events:none;max-width:340px}
+.toast.show{opacity:1;transform:translateY(0)}
+.toast.ok{border-color:rgba(16,185,129,.4);color:#34d399}
+.toast.bad{border-color:rgba(239,68,68,.4);color:#f87171}
+
+@media (max-width:760px){
+  .deposit-card{grid-template-columns:1fr;gap:12px}
+  .deposit-card .proof{width:100%;height:200px}
+  .deposit-card .actions{flex-direction:row;flex-wrap:wrap}
+  .tabs{order:3;width:100%;margin:8px 0 0}
+  .topbar{flex-wrap:wrap;gap:10px}
+  .topbar-right{margin-left:0;width:100%;justify-content:flex-end}
+  .filter-group{margin-left:0;width:100%;overflow-x:auto;padding-bottom:2px}
+  .user-card{flex-wrap:wrap}
+  .user-card .actions{width:100%;justify-content:flex-end}
+}
+</style>
+</head>
+<body>
+
+<!-- Login -->
+<div id="login-gate">
+  <div class="login-card">
+    <h1>Veil Admin</h1>
+    <p class="sub">Enter your admin token to manage deposits.</p>
+    <input type="password" id="token-input" placeholder="Admin token" autocomplete="off" />
+    <button id="login-btn">Sign in</button>
+    <p class="login-err" id="login-err"></p>
+  </div>
+</div>
+
+<!-- App -->
+<div id="app" hidden>
+  <header class="topbar">
+    <div class="brand">Veil<span class="badge">Admin</span></div>
+    <nav class="tabs" id="tabs">
+      <button data-tab="deposits" class="active">Deposits</button>
+      <button data-tab="users">Users</button>
+      <button data-tab="reports">Reports</button>
+    </nav>
+    <div class="topbar-right">
+      <span class="pill" id="stats-pill">—</span>
+      <button class="ghost" id="refresh-btn">Refresh</button>
+      <button class="ghost" id="logout-btn">Logout</button>
+    </div>
+  </header>
+
+  <section class="stats-row" id="stats-row"></section>
+
+  <main class="content" data-panel="deposits">
+    <div class="panel-header">
+      <h2>Deposits</h2>
+      <div class="filter-group" id="deposit-filters">
+        <button data-filter="pending" class="chip active">Pending</button>
+        <button data-filter="approved" class="chip">Approved</button>
+        <button data-filter="rejected" class="chip">Rejected</button>
+        <button data-filter="" class="chip">All</button>
+      </div>
+    </div>
+    <div class="list" id="deposits-list"></div>
+  </main>
+
+  <main class="content" data-panel="users" hidden>
+    <div class="panel-header">
+      <h2>Users</h2>
+      <input type="text" id="user-search" placeholder="Search username…" />
+    </div>
+    <div class="list" id="users-list"></div>
+  </main>
+
+  <main class="content" data-panel="reports" hidden>
+    <div class="panel-header">
+      <h2>Reports</h2>
+      <div class="filter-group" id="report-filters">
+        <button data-filter="open" class="chip active">Open</button>
+        <button data-filter="" class="chip">All</button>
+      </div>
+    </div>
+    <div class="list" id="reports-list"></div>
+  </main>
+</div>
+
+<!-- Lightbox -->
+<div class="lightbox" id="lightbox" hidden>
+  <button class="lightbox-close" id="lightbox-close">×</button>
+  <img id="lightbox-img" alt="Proof" />
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ---------- helpers ---------- */
+  const $ = (s, r=document) => r.querySelector(s);
+  const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
+
+  const fmtCents = (c) => {
+    const n = Number(c) || 0;
+    return `$${(n / 100).toFixed(2)}`;
+  };
+  const fmtDate = (iso) => {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (isNaN(d)) return '—';
+    return d.toLocaleString([], { year:'numeric', month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
+  };
+  const timeAgo = (iso) => {
+    if (!iso) return '';
+    const diff = Date.now() - new Date(iso).getTime();
+    if (diff < 0) return 'just now';
+    const s = Math.floor(diff / 1000);
+    if (s < 60) return `${s}s ago`;
+    const m = Math.floor(s / 60);
+    if (m < 60) return `${m}m ago`;
+    const h = Math.floor(m / 60);
+    if (h < 24) return `${h}h ago`;
+    return `${Math.floor(h / 24)}d ago`;
+  };
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => (
+    { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]
+  ));
+  const short = (id, n=8) => id ? `${id.slice(0, n)}…` : '—';
+
+  const toast = (msg, kind='') => {
+    const el = $('#toast');
+    el.textContent = msg;
+    el.className = `toast show ${kind}`;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { el.className = 'toast'; }, 3200);
+  };
+
+  /* ---------- state ---------- */
+  const state = {
+    token: sessionStorage.getItem('veil_admin_token') || '',
+    tab: 'deposits',
+    depositFilter: 'pending',
+    reportFilter: 'open',
+    deposits: [],
+    users: [],
+    reports: [],
+    stats: null,
+    userMap: new Map(),
+    poll: null,
+  };
+
+  /* ---------- api ---------- */
+  async function api(path, opts = {}) {
+    const res = await fetch(path, {
+      ...opts,
+      headers: {
+        'Authorization': `Bearer ${state.token}`,
+        'Content-Type': 'application/json',
+        ...(opts.headers || {}),
+      },
+    });
+    if (res.status === 401 || res.status === 403) {
+      const body = await res.json().catch(() => ({}));
+      throw Object.assign(new Error(body.error || 'unauthorized'), { status: res.status });
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || data.error || `HTTP ${res.status}`);
+    return data;
+  }
+
+  /* ---------- auth ---------- */
+  async function tryLogin(token) {
+    const res = await fetch('/admin/stats', { headers: { 'Authorization': `Bearer ${token}` } });
+    if (!res.ok) throw new Error('Invalid token');
+    state.token = token;
+    sessionStorage.setItem('veil_admin_token', token);
+  }
+
+  function logout() {
+    state.token = '';
+    sessionStorage.removeItem('veil_admin_token');
+    stopPoll();
+    $('#app').hidden = true;
+    $('#login-gate').hidden = false;
+    $('#token-input').value = '';
+    $('#login-err').textContent = '';
+  }
+
+  /* ---------- tabs ---------- */
+  function switchTab(tab) {
+    state.tab = tab;
+    $$('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    $$('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== tab; });
+    if (tab === 'deposits') loadDeposits();
+    if (tab === 'users') loadUsers();
+    if (tab === 'reports') loadReports();
+  }
+
+  /* ---------- loaders ---------- */
+  async function loadStats() {
+    try {
+      state.stats = await api('/admin/stats');
+      renderStats();
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) return logout();
+      console.error(e);
+    }
+  }
+
+  async function loadDeposits() {
+    const list = $('#deposits-list');
+    list.innerHTML = `<div class="empty"><span class="spinner"></span> Loading deposits…</div>`;
+    try {
+      const q = state.depositFilter ? `?status=${encodeURIComponent(state.depositFilter)}` : '';
+      const { deposits = [] } = await api(`/admin/deposits${q}`);
+      state.deposits = deposits;
+      if (!state.users.length) await loadUsers(true);
+      renderDeposits();
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) return logout();
+      list.innerHTML = `<div class="empty">Failed to load: ${esc(e.message)}</div>`;
+    }
+  }
+
+  async function loadUsers(silent = false) {
+    if (!silent) $('#users-list').innerHTML = `<div class="empty"><span class="spinner"></span> Loading users…</div>`;
+    try {
+      const { users = [] } = await api('/admin/users?limit=200');
+      state.users = users;
+      state.userMap = new Map(users.map(u => [u.id, u]));
+      if (state.tab === 'users') renderUsers();
+      if (state.tab === 'deposits') renderDeposits();
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) return logout();
+      if (!silent) $('#users-list').innerHTML = `<div class="empty">Failed to load: ${esc(e.message)}</div>`;
+    }
+  }
+
+  async function loadReports() {
+    const list = $('#reports-list');
+    list.innerHTML = `<div class="empty"><span class="spinner"></span> Loading reports…</div>`;
+    try {
+      const q = state.reportFilter ? `?status=${encodeURIComponent(state.reportFilter)}` : '';
+      const { reports = [] } = await api(`/admin/reports${q}`);
+      state.reports = reports;
+      renderReports();
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) return logout();
+      list.innerHTML = `<div class="empty">Failed to load: ${esc(e.message)}</div>`;
+    }
+  }
+
+  /* ---------- render stats ---------- */
+  function renderStats() {
+    const s = state.stats;
+    if (!s) return;
+    $('#stats-pill').textContent =
+      `Pending deposits: ${s.wallet?.pendingDeposits ?? 0} · Online: ${(s.live?.onlineMale||0)+(s.live?.onlineFemale||0)}`;
+
+    const cards = [
+      { label: 'Pending deposits', value: s.wallet?.pendingDeposits ?? 0, cls: 'highlight' },
+      { label: 'Total balance',    value: fmtCents(s.wallet?.totalBalanceCents), cls: '' },
+      { label: 'Active chats',     value: s.live?.activeChats ?? 0, cls: '' },
+      { label: 'Users online',     value: `${s.live?.onlineMale ?? 0}M / ${s.live?.onlineFemale ?? 0}F`, cls: '' },
+      { label: 'Total male',       value: s.registrations?.totalMale ?? 0, cls: '' },
+      { label: 'Total female',     value: s.registrations?.totalFemale ?? 0, cls: '' },
+      { label: 'Suspended',        value: s.registrations?.suspended ?? 0, cls: 'danger' },
+      { label: 'Database',         value: s.system?.database ?? '—', cls: '' },
+    ];
+
+    $('#stats-row').innerHTML = cards.map(c => `
+      <div class="stat ${c.cls}">
+        <div class="label">${esc(c.label)}</div>
+        <div class="value">${esc(String(c.value))}</div>
+      </div>
+    `).join('');
+  }
+
+  /* ---------- render deposits ---------- */
+  function renderDeposits() {
+    const list = $('#deposits-list');
+    if (!state.deposits.length) {
+      const msg = state.depositFilter
+        ? `No ${state.depositFilter} deposits.`
+        : 'No deposits yet.';
+      list.innerHTML = `<div class="empty">${esc(msg)}</div>`;
+      return;
+    }
+
+    list.innerHTML = state.deposits.map(d => {
+      const u = state.userMap.get(d.user_id);
+      const userLabel = u
+        ? `<span class="user">${esc(u.username)}<span class="uid">${esc(short(u.id))}</span></span>`
+        : `<span class="user"><span class="uid">user ${esc(short(d.user_id))}</span></span>`;
+
+      const proof = d.proof_url
+        ? `<div class="proof" data-proof="${esc(d.proof_url)}" title="Click to enlarge">
+             <img src="${esc(d.proof_url)}" alt="Deposit proof" loading="lazy" />
+           </div>`
+        : `<div class="proof"><div class="no-proof">No proof image</div></div>`;
+
+      const actions = d.status === 'pending'
+        ? `<div class="actions">
+             <button class="btn approve" data-approve="${esc(d.id)}">✓ Approve</button>
+             <button class="btn reject"  data-reject="${esc(d.id)}">✕ Reject</button>
+           </div>`
+        : `<div class="actions">
+             <span class="status-badge ${esc(d.status)}">${esc(d.status)}</span>
+             <span class="meta" style="text-align:center">${esc(timeAgo(d.decided_at))}</span>
+           </div>`;
+
+      return `
+        <div class="deposit-card" data-id="${esc(d.id)}">
+          ${proof}
+          <div class="details">
+            <div class="row1">
+              <span class="amount">${fmtCents(d.amount_cents)}</span>
+              <span class="status-badge ${esc(d.status)}">${esc(d.status)}</span>
+            </div>
+            <div>${userLabel}</div>
+            <div class="meta">ID: ${esc(short(d.id, 12))}</div>
+            <div class="meta">Method: ${esc(d.method || 'demo')}</div>
+            <div class="meta">Created: ${esc(fmtDate(d.created_at))} · ${esc(timeAgo(d.created_at))}</div>
+            ${d.decided_by ? `<div class="meta">Decided by: ${esc(d.decided_by)} · ${esc(fmtDate(d.decided_at))}</div>` : ''}
+          </div>
+          ${actions}
+        </div>
+      `;
+    }).join('');
+
+    $$('#deposits-list [data-proof]').forEach(el => {
+      el.addEventListener('click', () => openLightbox(el.dataset.proof));
+    });
+    $$('#deposits-list [data-approve]').forEach(b => {
+      b.addEventListener('click', () => decideDeposit(b.dataset.approve, 'approve', b));
+    });
+    $$('#deposits-list [data-reject]').forEach(b => {
+      b.addEventListener('click', () => decideDeposit(b.dataset.reject, 'reject', b));
+    });
+  }
+
+  /* ---------- render users ---------- */
+  function renderUsers() {
+    const list = $('#users-list');
+    const q = ($('#user-search')?.value || '').trim().toLowerCase();
+    let users = state.users;
+    if (q) users = users.filter(u =>
+      (u.username || '').toLowerCase().includes(q) ||
+      (u.display_name || '').toLowerCase().includes(q));
+
+    if (!users.length) {
+      list.innerHTML = `<div class="empty">No users found.</div>`;
+      return;
+    }
+
+    list.innerHTML = users.map(u => `
+      <div class="user-card">
+        <div class="avatar" style="background:${esc(u.avatar_color || '#333')}">
+          ${esc(u.avatar_emoji || '👤')}
+        </div>
+        <div class="info">
+          <div class="name">${esc(u.display_name || u.username)}
+            ${u.is_suspended ? '<span class="status-badge rejected" style="margin-left:6px">suspended</span>' : ''}
+          </div>
+          <div class="sub">@${esc(u.username)} · ${esc(u.gender)} · ${esc(short(u.id))}</div>
+        </div>
+        <div class="balance">${fmtCents(u.balance_cents)}</div>
+        <div class="actions">
+          <button class="btn" data-credit="${esc(u.id)}">+ Credit</button>
+          <button class="btn ${u.is_suspended ? 'approve' : 'reject'}" data-suspend="${esc(u.id)}" data-suspended="${u.is_suspended ? '1' : '0'}">
+            ${u.is_suspended ? 'Unsuspend' : 'Suspend'}
+          </button>
+        </div>
+      </div>
+    `).join('');
+
+    $$('#users-list [data-credit]').forEach(b => {
+      b.addEventListener('click', () => creditUser(b.dataset.credit));
+    });
+    $$('#users-list [data-suspend]').forEach(b => {
+      b.addEventListener('click', () => toggleSuspend(b.dataset.suspend, b.dataset.suspended === '1'));
+    });
+  }
+
+  /* ---------- render reports ---------- */
+  function renderReports() {
+    const list = $('#reports-list');
+    if (!state.reports.length) {
+      list.innerHTML = `<div class="empty">No reports.</div>`;
+      return;
+    }
+    list.innerHTML = state.reports.map(r => `
+      <div class="report-card" data-id="${esc(r.id)}">
+        <div class="head">
+          <span class="status-badge ${r.status === 'open' ? 'pending' : r.status === 'actioned' ? 'approved' : 'rejected'}">${esc(r.status)}</span>
+          <span class="meta" style="font-family:var(--mono);font-size:11.5px;color:var(--dim)">${esc(short(r.id, 10))}</span>
+          <span class="meta" style="margin-left:auto;font-size:12px;color:var(--muted)">${esc(timeAgo(r.created_at))}</span>
+        </div>
+        <div class="reason">${esc(r.reason)}</div>
+        ${r.excerpt && r.excerpt.length ? `
+          <div class="excerpt">
+            ${r.excerpt.map(m => `<div>› ${esc((m.text || '').slice(0, 300))}</div>`).join('')}
+          </div>` : ''}
+        <div class="actions">
+          ${r.status !== 'reviewing' ? `<button class="btn" data-report="${esc(r.id)}" data-status="reviewing">Mark reviewing</button>` : ''}
+          ${r.status !== 'actioned'  ? `<button class="btn approve" data-report="${esc(r.id)}" data-status="actioned">Actioned</button>` : ''}
+          ${r.status !== 'dismissed' ? `<button class="btn reject"  data-report="${esc(r.id)}" data-status="dismissed">Dismiss</button>` : ''}
+        </div>
+      </div>
+    `).join('');
+
+    $$('#reports-list [data-report]').forEach(b => {
+      b.addEventListener('click', () => setReportStatus(b.dataset.report, b.dataset.status, b));
+    });
+  }
+
+  /* ---------- actions ---------- */
+  async function decideDeposit(id, decision, btn) {
+    if (decision === 'approve') {
+      if (!confirm('Approve this deposit and credit the user\'s wallet?')) return;
+    } else {
+      if (!confirm('Reject this deposit?')) return;
+    }
+    btn.disabled = true;
+    const orig = btn.textContent;
+    btn.innerHTML = `<span class="spinner"></span>`;
+    try {
+      await api(`/admin/deposits/${id}/${decision}`, { method: 'POST' });
+      toast(decision === 'approve' ? 'Deposit approved' : 'Deposit rejected', 'ok');
+      await Promise.all([loadDeposits(), loadStats()]);
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) return logout();
+      toast(e.message, 'bad');
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
+  }
+
+  async function creditUser(id) {
+    const raw = prompt('Amount to credit (in dollars, e.g. 5.00):');
+    if (raw === null) return;
+    const dollars = parseFloat(raw);
+    if (!isFinite(dollars) || dollars <= 0) {
+      toast('Invalid amount', 'bad');
+      return;
+    }
+    const cents = Math.round(dollars * 100);
+    try {
+      await api(`/admin/users/${id}/credit`, {
+        method: 'POST',
+        body: JSON.stringify({ amountCents: cents }),
+      });
+      toast(`Credited ${fmtCents(cents)}`, 'ok');
+      await loadUsers(true);
+      await loadStats();
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) return logout();
+      toast(e.message, 'bad');
+    }
+  }
+
+  async function toggleSuspend(id, currentlySuspended) {
+    const target = !currentlySuspended;
+    if (!confirm(target ? 'Suspend this user?' : 'Unsuspend this user?')) return;
+    try {
+      await api(`/admin/users/${id}/suspend`, {
+        method: 'POST',
+        body: JSON.stringify({ suspended: target }),
+      });
+      toast(target ? 'User suspended' : 'User unsuspended', 'ok');
+      await loadUsers(true);
+      await loadStats();
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) return logout();
+      toast(e.message, 'bad');
+    }
+  }
+
+  async function setReportStatus(id, status, btn) {
+    btn.disabled = true;
+    try {
+      await api(`/admin/reports/${id}`, {
+        method: 'POST',
+        body: JSON.stringify({ status }),
+      });
+      toast(`Report marked ${status}`, 'ok');
+      await loadReports();
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) return logout();
+      toast(e.message, 'bad');
+      btn.disabled = false;
+    }
+  }
+
+  /* ---------- lightbox ---------- */
+  function openLightbox(src) {
+    const lb = $('#lightbox');
+    $('#lightbox-img').src = src;
+    lb.hidden = false;
+    document.body.style.overflow = 'hidden';
+  }
+  function closeLightbox() {
+    $('#lightbox').hidden = true;
+    $('#lightbox-img').src = '';
+    document.body.style.overflow = '';
+  }
+
+  /* ---------- polling ---------- */
+  function startPoll() {
+    stopPoll();
+    state.poll = setInterval(() => {
+      if (!state.token) return;
+      loadStats();
+      if (state.tab === 'deposits') loadDeposits();
+    }, 8000);
+  }
+  function stopPoll() {
+    if (state.poll) clearInterval(state.poll);
+    state.poll = null;
+  }
+
+  /* ---------- boot ---------- */
+  function enterApp() {
+    $('#login-gate').hidden = true;
+    $('#app').hidden = false;
+    loadStats();
+    loadUsers(true);
+    loadDeposits();
+    startPoll();
+  }
+
+  function bindEvents() {
+    // login
+    $('#login-btn').addEventListener('click', async () => {
+      const token = $('#token-input').value.trim();
+      if (!token) return;
+      const btn = $('#login-btn');
+      btn.disabled = true; btn.textContent = 'Signing in…';
+      $('#login-err').textContent = '';
+      try {
+        await tryLogin(token);
+        enterApp();
+      } catch {
+        $('#login-err').textContent = 'Invalid admin token.';
+      } finally {
+        btn.disabled = false; btn.textContent = 'Sign in';
+      }
+    });
+    $('#token-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter') $('#login-btn').click();
+    });
+
+    // tabs
+    $$('#tabs button').forEach(b => {
+      b.addEventListener('click', () => switchTab(b.dataset.tab));
+    });
+
+    // refresh
+    $('#refresh-btn').addEventListener('click', async () => {
+      const btn = $('#refresh-btn');
+      btn.disabled = true; btn.textContent = '…';
+      try {
+        await Promise.all([loadStats(), loadUsers(true), loadDeposits()]);
+        if (state.tab === 'reports') await loadReports();
+        toast('Refreshed', 'ok');
+      } finally {
+        btn.disabled = false; btn.textContent = 'Refresh';
+      }
+    });
+
+    // logout
+    $('#logout-btn').addEventListener('click', logout);
+
+    // deposit filters
+    $$('#deposit-filters .chip').forEach(b => {
+      b.addEventListener('click', () => {
+        $$('#deposit-filters .chip').forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        state.depositFilter = b.dataset.filter;
+        loadDeposits();
+      });
+    });
+
+    // report filters
+    $$('#report-filters .chip').forEach(b => {
+      b.addEventListener('click', () => {
+        $$('#report-filters .chip').forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        state.reportFilter = b.dataset.filter;
+        loadReports();
+      });
+    });
+
+    // user search
+    $('#user-search')?.addEventListener('input', () => renderUsers());
+
+    // lightbox close
+    $('#lightbox-close').addEventListener('click', closeLightbox);
+    $('#lightbox').addEventListener('click', (e) => {
+      if (e.target.id === 'lightbox') closeLightbox();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !$('#lightbox').hidden) closeLightbox();
+    });
+  }
+
+  /* ---------- init ---------- */
+  bindEvents();
+
+  if (state.token) {
+    fetch('/admin/stats', { headers: { 'Authorization': `Bearer ${state.token}` } })
+      .then(r => { if (r.ok) enterApp(); else logout(); })
+      .catch(() => logout());
+  }
+})();
+</script>
+</body>
+</html>
