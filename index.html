@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#05060f" />
   <meta name="referrer" content="no-referrer" />
-  <title>Veil — Anonymous Male & Female Chat</title>
+  <title>Veil — Anonymous Male &amp; Female Chat</title>
   <meta name="description" content="Anonymous chat with opposite-gender matching." />
 
   <script src="https://cdn.tailwindcss.com"></script>
@@ -47,6 +47,62 @@
     @keyframes spin { to { transform: rotate(360deg); } }
     .spinner { animation: spin 1s linear infinite; }
 
+    /* ---------- Design system primitives ---------- */
+    .card {
+      background: rgba(17, 20, 40, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 1rem;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 12px 34px -16px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+    .btn-primary {
+      display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+      padding: .6rem 1rem;
+      border-radius: .75rem;
+      font-size: .875rem; font-weight: 600;
+      color: #fff;
+      background: linear-gradient(135deg, #7c5cff 0%, #9d86ff 100%);
+      box-shadow: 0 8px 24px -10px rgba(124, 92, 255, 0.8);
+      transition: transform .12s ease, filter .15s ease, box-shadow .15s ease;
+      border: none; cursor: pointer;
+    }
+    .btn-primary:hover  { filter: brightness(1.08); }
+    .btn-primary:active { transform: translateY(1px) scale(.99); }
+    .btn-primary:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.3); box-shadow: none; }
+
+    .btn-ghost {
+      display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+      padding: .5rem .8rem;
+      border-radius: .75rem;
+      font-size: .8rem; font-weight: 500;
+      color: #cbd5e1;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      cursor: pointer;
+      transition: background .15s ease, color .15s ease, border-color .15s ease;
+    }
+    .btn-ghost:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+
+    .btn-danger {
+      display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+      padding: .5rem .8rem;
+      border-radius: .75rem;
+      font-size: .8rem; font-weight: 500;
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      cursor: pointer;
+      transition: background .15s ease, color .15s ease;
+    }
+    .btn-danger:hover { background: rgba(239, 68, 68, 0.22); color: #fff; }
+
+    :where(button, a, input, textarea):focus-visible {
+      outline: 2px solid #9d86ff;
+      outline-offset: 2px;
+    }
+    input[type="checkbox"] { accent-color: #7c5cff; width: 1rem; height: 1rem; }
+
     /* Attachment bubbles */
     .msg-image img { display:block; border-radius: 0.75rem; max-width: 100%; height: auto; }
     .msg-file a { color: inherit; text-decoration: none; }
@@ -68,13 +124,25 @@
 
     /* Search highlight */
     mark.search-hit { background: rgba(251,191,36,0.4); color: inherit; border-radius: 2px; padding: 0 1px; }
-    mark.search-hit.current { background: rgba(251,191,36,0.8); }
+    mark.search-hit.current { background: rgba(251,191,36,0.85); box-shadow: 0 0 0 2px rgba(251,191,36,0.35); }
+
+    /* Lightbox */
+    #lightbox img { animation: popIn .18s ease-out both; }
+
+    /* Scroll-to-bottom pill */
+    #scroll-bottom { animation: fadeIn .2s ease-out both; }
+
+    /* Subtle message hover affordance */
+    .bubble-hover:hover { box-shadow: 0 0 0 1px rgba(255,255,255,0.10), 0 10px 26px -16px rgba(0,0,0,0.7); }
+
+    /* Toast stacking */
+    #toasts > div { pointer-events: auto; }
   </style>
 </head>
 <body class="text-slate-200 antialiased min-h-screen">
 
 <!-- ===== TOASTS ===== -->
-<div id="toasts" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none"></div>
+<div id="toasts" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none" aria-live="polite"></div>
 
 <!-- ===== AUTH ===== -->
 <section id="screen-auth" class="min-h-screen flex items-center justify-center px-4 py-10">
@@ -158,7 +226,10 @@
         <div class="text-xs text-slate-400" id="dash-status">Online</div>
       </div>
     </div>
-    <button id="btn-logout" class="btn-ghost !px-3 !py-2 text-xs">Logout</button>
+    <div class="flex items-center gap-1.5">
+      <button id="btn-settings" class="btn-ghost !px-3 !py-2 text-xs" title="Settings">⚙️ Settings</button>
+      <button id="btn-logout" class="btn-ghost !px-3 !py-2 text-xs">Logout</button>
+    </div>
   </header>
 
   <main class="flex-1 px-4 md:px-6 py-6 max-w-2xl w-full mx-auto space-y-4">
@@ -171,7 +242,7 @@
             <div class="text-2xl font-semibold truncate" id="dash-name">—</div>
             <div class="flex items-center gap-2 mt-2">
               <span id="dash-gender" class="px-2 py-0.5 rounded-full text-xs font-medium">—</span>
-              <span class="text-xs text-slate-500">@{username}</span>
+              <span id="dash-username" class="text-xs text-slate-500">@—</span>
             </div>
           </div>
         </div>
@@ -183,6 +254,20 @@
       <div class="card p-4"><div class="text-xs text-slate-400">Status</div><div class="text-lg font-semibold mt-1" id="dash-current-status">Online</div></div>
       <div class="card p-4"><div class="text-xs text-slate-400">Chats this session</div><div class="text-lg font-semibold mt-1" id="dash-chats">0</div></div>
       <div class="card p-4"><div class="text-xs text-slate-400">Looking for</div><div class="text-lg font-semibold mt-1" id="dash-match-gender">—</div></div>
+    </div>
+
+    <!-- Wallet card -->
+    <div class="card p-6">
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-xs text-slate-400">Wallet balance</div>
+          <div class="text-2xl font-semibold mt-1" id="dash-balance">$0.00</div>
+          <div class="text-[11px] text-slate-500 mt-1">
+            Text: <span id="dash-cost-text">$0.01</span> · Attachments: <span id="dash-cost-attach">$0.05</span>
+          </div>
+        </div>
+        <button id="btn-deposit" class="btn-primary !px-4 !py-2 text-sm flex-shrink-0">Deposit</button>
+      </div>
     </div>
 
     <div class="card p-6 text-center">
@@ -197,6 +282,7 @@
         <li>• Your username, hashed password, gender, avatar and anonymous display name.</li>
         <li>• Reports you submit (reporter, reported, reason, and any message excerpts you selected).</li>
         <li>• Block events (blocker and blocked IDs).</li>
+        <li>• Wallet balance, deposits, and a ledger of every debit/credit.</li>
         <li>• Technical metadata: connection times, IP addresses (for abuse prevention), and error logs.</li>
         <li>• Messages (including attachments you send) exist only in memory and are deleted automatically after the retention period.</li>
       </ul>
@@ -226,6 +312,7 @@
       <div id="peer-status" class="text-xs text-slate-400 truncate">Online</div>
     </div>
     <div class="flex items-center gap-1">
+      <button id="chat-balance" class="text-xs px-2 py-1 rounded-lg border tabular-nums transition bg-white/5 border-white/10 text-slate-300 hover:bg-white/10" title="Wallet balance — click to deposit">$0.00</button>
       <button id="btn-search" class="btn-ghost !px-2.5 !py-2 text-xs" title="Search (Ctrl+F)">🔍</button>
       <button id="btn-next" class="btn-ghost !px-2.5 !py-2 text-xs">Next</button>
       <button id="btn-report" class="btn-ghost !px-2.5 !py-2 text-xs">Report</button>
@@ -244,7 +331,11 @@
     <button id="search-close" class="btn-ghost !px-2 !py-1 text-xs" title="Close">✕</button>
   </div>
 
-  <div id="messages" class="flex-1 overflow-y-auto scrollbar-thin px-3 md:px-6 py-4 space-y-3"></div>
+  <!-- Messages + scroll pill -->
+  <div class="relative flex-1 min-h-0">
+    <div id="messages" class="absolute inset-0 overflow-y-auto scrollbar-thin px-3 md:px-6 py-4"></div>
+    <button id="scroll-bottom" class="hidden absolute bottom-3 right-4 w-9 h-9 rounded-full bg-ink-800/90 border border-white/15 text-slate-200 grid place-items-center shadow-lg hover:bg-ink-700 transition" title="Jump to latest">↓</button>
+  </div>
   <div id="typing" class="hidden px-4 pb-1 text-xs text-slate-400"></div>
 
   <!-- Reply / Edit preview bars -->
@@ -311,6 +402,7 @@
       <button id="admin-refresh" class="btn-ghost text-sm">Refresh</button>
     </div>
     <div id="admin-stats" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
+    <div><h2 class="text-lg font-semibold mb-3">Deposits</h2><div id="admin-deposits" class="card overflow-hidden"></div></div>
     <div><h2 class="text-lg font-semibold mb-3">Reports</h2><div id="admin-reports" class="card overflow-hidden"></div></div>
     <div><h2 class="text-lg font-semibold mb-3">Users</h2><div id="admin-users" class="card overflow-hidden"></div></div>
   </div>
@@ -329,6 +421,12 @@
   </div>
 </div>
 
+<!-- ===== LIGHTBOX ===== -->
+<div id="lightbox" class="hidden fixed inset-0 z-[96] bg-black/90 backdrop-blur-sm grid place-items-center p-4">
+  <button id="lightbox-close" class="absolute top-4 right-4 btn-ghost !px-3 !py-2 text-sm">✕ Close</button>
+  <img id="lightbox-img" alt="Attachment preview" class="max-w-full max-h-full rounded-xl shadow-2xl" />
+</div>
+
 <!-- ===== MESSAGE ACTION MENU (popover) ===== -->
 <div id="msg-menu" class="hidden fixed z-[95] msg-menu"></div>
 
@@ -342,6 +440,8 @@ const API_URL = window.__API_URL__ || (location.hostname === 'localhost' || loca
 
 const TOKEN_KEY = 'veil.token';
 const SETTINGS_KEY = 'veil.settings';
+const ADMIN_KEY = 'veil.admin';
+const DRAFT_PREFIX = 'veil.draft.';
 
 const QUICK_REACTIONS = ['👍','❤️','😂','😮','😢','🎉'];
 
@@ -359,7 +459,7 @@ const EMOJI_CATEGORIES = {
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const MAX_FILE_BYTES  = 5 * 1024 * 1024;
 const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
-const MAX_VOICE_SECONDS = 180;   // hard cap on voice recording length
+const MAX_VOICE_SECONDS = 180;
 const IMAGE_MAX_DIM   = 1600;
 const IMAGE_QUALITY   = 0.85;
 
@@ -376,19 +476,26 @@ const S = {
   messages: [],
   typing: {},
   chatsThisSession: 0,
-  replyTo: null,       // { id, author, preview }
-  editing: null,       // { id, originalText }
-  recording: null,     // { recorder, stream, startTime, timerId }
+  replyTo: null,
+  editing: null,
+  recording: null,
   search: { query: '', results: [], index: -1, open: false },
   settings: loadSettings(),
   notifiedIds: new Set(),
+  wallet: {
+    balanceCents: 0,
+    messageCostCents: 1,
+    attachmentCostCents: 5,
+    depositMinCents: 100,
+    depositMaxCents: 10000,
+  },
 };
 const typingTimers = {};
 
-let pendingAttachment = null;  // { kind, dataUrl, name, size, mime }
-
-/* Audio context (created lazily on first user interaction) */
+let pendingAttachment = null;
 let audioCtx = null;
+let pendingScrollToHit = false;
+let unreadCount = 0;
 
 /* ==================================================================== *
  *  SETTINGS
@@ -413,7 +520,6 @@ const $ = (id) => document.getElementById(id);
 const show = (id) => $(id)?.classList.remove('hidden');
 const hide = (id) => $(id)?.classList.add('hidden');
 
-/* Composer reference — declared ONCE here, before any listener uses it */
 const inputEl = $('input');
 
 function esc(str) {
@@ -435,6 +541,25 @@ function fmtDuration(sec) {
   const s = sec % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
 }
+function fmtCents(c) {
+  const n = Number(c) || 0;
+  const sign = n < 0 ? '-' : '';
+  return `${sign}$${(Math.abs(n) / 100).toFixed(2)}`;
+}
+function sameDay(a, b) {
+  const da = new Date(a), db = new Date(b);
+  return da.getFullYear() === db.getFullYear() && da.getMonth() === db.getMonth() && da.getDate() === db.getDate();
+}
+function dateLabel(ts) {
+  const d = new Date(ts);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const that = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const diff = Math.round((today - that) / 86400000);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
 
 function toast(message, kind = 'info') {
   const colors = {
@@ -443,7 +568,7 @@ function toast(message, kind = 'info') {
     err:  'bg-red-500/15 border-red-400/30 text-red-200',
   };
   const el = document.createElement('div');
-  el.className = `px-4 py-2 rounded-xl text-sm border shadow-lg animate-fade-in ${colors[kind]}`;
+  el.className = `px-4 py-2 rounded-xl text-sm border shadow-lg animate-fade-in ${colors[kind] || colors.info}`;
   el.textContent = message;
   $('toasts').appendChild(el);
   setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; }, 2600);
@@ -451,7 +576,27 @@ function toast(message, kind = 'info') {
 }
 
 /* ==================================================================== *
- *  SOUND EFFECTS (Web Audio, no files)
+ *  TITLE / UNREAD INDICATOR
+ * ==================================================================== */
+const BASE_TITLE = document.title;
+function updateTitle() {
+  document.title = unreadCount > 0 ? `(${unreadCount}) ${BASE_TITLE}` : BASE_TITLE;
+}
+function bumpUnread() {
+  unreadCount++;
+  updateTitle();
+}
+function clearUnread() {
+  if (unreadCount === 0) return;
+  unreadCount = 0;
+  updateTitle();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') clearUnread();
+});
+
+/* ==================================================================== *
+ *  SOUND EFFECTS
  * ==================================================================== */
 function ensureAudio() {
   if (!audioCtx) {
@@ -542,6 +687,40 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ==================================================================== *
+ *  DRAFTS
+ * ==================================================================== */
+function draftKey(chatId) { return DRAFT_PREFIX + chatId; }
+function saveDraft() {
+  if (!S.chat) return;
+  try {
+    const v = inputEl.value;
+    if (v) localStorage.setItem(draftKey(S.chat.chatId), v);
+    else localStorage.removeItem(draftKey(S.chat.chatId));
+  } catch {}
+}
+function loadDraft() {
+  if (!S.chat) return;
+  try {
+    const v = localStorage.getItem(draftKey(S.chat.chatId));
+    if (v) {
+      inputEl.value = v;
+      inputEl.style.height = 'auto';
+      inputEl.style.height = Math.min(inputEl.scrollHeight, 128) + 'px';
+    }
+  } catch {}
+}
+function clearAllDrafts() {
+  try {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(DRAFT_PREFIX)) keys.push(k);
+    }
+    keys.forEach((k) => localStorage.removeItem(k));
+  } catch {}
+}
+
+/* ==================================================================== *
  *  SCREENS
  * ==================================================================== */
 function showScreen(name) {
@@ -573,8 +752,7 @@ function renderDashboard() {
   $('dash-gender').textContent = S.user.gender === 'male' ? '♂ Male' : '♀ Female';
   $('dash-gender').className = 'px-2 py-0.5 rounded-full text-xs font-medium ' +
     (S.user.gender === 'male' ? 'bg-blue-500/20 text-blue-300' : 'bg-pink-500/20 text-pink-300');
-  const userSpan = document.querySelector('#screen-dashboard .text-xs.text-slate-500');
-  if (userSpan) userSpan.textContent = `@${S.user.username}`;
+  $('dash-username').textContent = `@${S.user.username}`;
 
   $('dash-current-status').textContent = S.connected ? 'Online' : 'Offline';
   $('dash-chats').textContent = String(S.chatsThisSession);
@@ -582,6 +760,18 @@ function renderDashboard() {
   $('btn-find').textContent = S.user.matchGender === 'female' ? 'FIND FEMALE' : 'FIND MALE';
   $('btn-find').disabled = !S.connected || !S.ready;
   $('dash-status').textContent = S.connected ? 'Online' : 'Reconnecting…';
+
+  /* Wallet */
+  const balEl = $('dash-balance');
+  if (balEl) {
+    balEl.textContent = fmtCents(S.wallet.balanceCents);
+    balEl.className = 'text-2xl font-semibold mt-1 ' +
+      (S.wallet.balanceCents <= 0 ? 'text-red-300' : 'text-emerald-300');
+  }
+  const costTextEl = $('dash-cost-text');
+  if (costTextEl) costTextEl.textContent = fmtCents(S.wallet.messageCostCents);
+  const costAttachEl = $('dash-cost-attach');
+  if (costAttachEl) costAttachEl.textContent = fmtCents(S.wallet.attachmentCostCents);
 }
 
 /* ==================================================================== *
@@ -635,6 +825,9 @@ $('form-register').addEventListener('submit', async (e) => {
 function onAuthSuccess(data) {
   S.token = data.token;
   S.user = data.user;
+  if (typeof data.user.balanceCents === 'number') {
+    S.wallet.balanceCents = data.user.balanceCents;
+  }
   localStorage.setItem(TOKEN_KEY, S.token);
   connectSocket();
   render();
@@ -649,6 +842,7 @@ $('btn-logout').addEventListener('click', async () => {
     }
   } catch {}
   cleanupRecording();
+  clearAllDrafts();
   S.token = null; S.user = null; S.chat = null; S.messages = []; S.status = 'idle';
   pendingAttachment = null; S.replyTo = null; S.editing = null;
   localStorage.removeItem(TOKEN_KEY);
@@ -656,7 +850,7 @@ $('btn-logout').addEventListener('click', async () => {
   render();
 });
 
-/* ---- Customize profile (name, avatar color, avatar emoji) ---- */
+/* ---- Customize profile ---- */
 $('btn-rename').addEventListener('click', () => {
   const colors = ['#7c5cff','#22d3ee','#f43f5e','#10b981','#f59e0b','#ec4899','#8b5cf6','#06b6d4','#84cc16','#ef4444'];
   const emojis = ['😀','😎','🦊','🐺','🦉','🐼','🐯','🦁','🐸','🐨','🦄','👽','🤖','🎃','👾','🐙','🦋','🌙','⭐','🔥','💎','🎭','🎨','🎯','🎲','🎵','🚀','⚡','🌟','🍀'];
@@ -714,7 +908,6 @@ $('btn-rename').addEventListener('click', () => {
     },
   });
 
-  // Wire up color/emoji selection inside the modal
   setTimeout(() => {
     document.querySelectorAll('.avatar-color-btn').forEach((b) => {
       b.addEventListener('click', () => {
@@ -729,6 +922,113 @@ $('btn-rename').addEventListener('click', () => {
       });
     });
   }, 0);
+});
+
+/* ---- Settings ---- */
+$('btn-settings').addEventListener('click', () => {
+  const row = (id, label, desc, checked) => `
+    <label class="flex items-start justify-between gap-4 py-2 cursor-pointer">
+      <span>
+        <span class="block text-sm text-slate-200">${esc(label)}</span>
+        <span class="block text-[11px] text-slate-500">${esc(desc)}</span>
+      </span>
+      <input type="checkbox" id="${id}" ${checked ? 'checked' : ''} class="mt-1 flex-shrink-0" />
+    </label>`;
+
+  openModal({
+    title: 'Settings',
+    body: 'Preferences are stored on this device only.',
+    fields: `
+      <div class="divide-y divide-white/5">
+        ${row('set-sound', 'Sound effects', 'Play a soft chime on send / receive.', S.settings.sound)}
+        ${row('set-notifications', 'Desktop notifications', 'Show notifications when the tab is hidden.', S.settings.notifications)}
+        ${row('set-privacy-blur', 'Privacy blur', 'Blur messages when you switch away from the tab.', S.settings.privacyBlur)}
+      </div>`,
+    confirmText: 'Save',
+    onConfirm: () => {
+      S.settings.sound = !!$('set-sound')?.checked;
+      S.settings.notifications = !!$('set-notifications')?.checked;
+      S.settings.privacyBlur = !!$('set-privacy-blur')?.checked;
+      saveSettings();
+      if (S.settings.notifications) ensureNotificationPermission();
+      closeModal();
+      toast('Settings saved', 'ok');
+    },
+  });
+});
+
+/* ==================================================================== *
+ *  WALLET — DEPOSIT MODAL
+ * ==================================================================== */
+function openDepositModal() {
+  const min = S.wallet.depositMinCents;
+  const max = S.wallet.depositMaxCents;
+  const presets = [1, 5, 10, 25].map((d) => d * 100).filter((c) => c >= min && c <= max);
+
+  const presetButtons = presets.map((c) =>
+    `<button type="button" data-amount="${c}" class="deposit-preset btn-ghost !px-3 !py-1.5 text-sm">${fmtCents(c)}</button>`
+  ).join('');
+
+  openModal({
+    title: 'Deposit balance',
+    body: `Add funds to your wallet. Each text message costs ${fmtCents(S.wallet.messageCostCents)}; each attachment costs ${fmtCents(S.wallet.attachmentCostCents)}.`,
+    fields: `
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Amount (USD)</label>
+          <input id="deposit-amount" type="number" min="${(min/100).toFixed(2)}" max="${(max/100).toFixed(2)}" step="0.01"
+            placeholder="${(min/100).toFixed(2)} – ${(max/100).toFixed(2)}"
+            class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent" />
+        </div>
+        ${presetButtons ? `<div class="flex flex-wrap gap-2">${presetButtons}</div>` : ''}
+        <p class="text-[11px] text-slate-500 leading-relaxed">
+          Deposits are recorded as pending and reviewed by an admin before funds are credited.
+          In development environments with auto-approval enabled, deposits credit instantly.
+        </p>
+      </div>`,
+    confirmText: 'Create deposit',
+    onConfirm: async () => {
+      const raw = parseFloat($('deposit-amount')?.value || '');
+      if (!Number.isFinite(raw) || raw <= 0) { toast('Enter a valid amount', 'err'); return; }
+      const amountCents = Math.round(raw * 100);
+      if (amountCents < min || amountCents > max) {
+        toast(`Amount must be between ${fmtCents(min)} and ${fmtCents(max)}`, 'err');
+        return;
+      }
+      try {
+        const res = await fetch(`${API_URL}/wallet/deposit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${S.token}` },
+          body: JSON.stringify({ amountCents, method: 'demo' }),
+        });
+        const data = await res.json();
+        if (!res.ok) { toast(data.message || data.error || 'Deposit failed', 'err'); return; }
+        closeModal();
+        if (data.deposit?.status === 'approved') {
+          toast(`${fmtCents(amountCents)} added to your balance`, 'ok');
+        } else {
+          toast('Deposit submitted — awaiting approval', 'ok');
+        }
+      } catch { toast('Network error', 'err'); }
+    },
+  });
+
+  setTimeout(() => {
+    document.querySelectorAll('.deposit-preset').forEach((b) => {
+      b.addEventListener('click', () => {
+        const amt = Number(b.dataset.amount) / 100;
+        const inp = $('deposit-amount');
+        if (inp) inp.value = amt.toFixed(2);
+      });
+    });
+    $('deposit-amount')?.focus();
+  }, 0);
+}
+
+/* Wire deposit buttons (dashboard + chat header) */
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#btn-deposit')) { e.preventDefault(); openDepositModal(); }
+  if (e.target.closest('#chat-balance')) { e.preventDefault(); openDepositModal(); }
 });
 
 /* ==================================================================== *
@@ -773,8 +1073,25 @@ function connectSocket() {
     S.user.matchGender = data.matchGender;
     S.user.avatarColor = data.avatarColor || S.user.avatarColor;
     S.user.avatarEmoji = data.avatarEmoji || S.user.avatarEmoji;
+    S.wallet.balanceCents        = data.balanceCents        ?? S.wallet.balanceCents;
+    S.wallet.messageCostCents    = data.messageCostCents    ?? S.wallet.messageCostCents;
+    S.wallet.attachmentCostCents = data.attachmentCostCents ?? S.wallet.attachmentCostCents;
+    S.wallet.depositMinCents     = data.depositMinCents     ?? S.wallet.depositMinCents;
+    S.wallet.depositMaxCents     = data.depositMaxCents     ?? S.wallet.depositMaxCents;
     renderDashboard();
+    if (S.status === 'chatting') renderChatHeader();
     if (S.status === 'waiting') socket.emit('match:find');
+  });
+
+  socket.on('wallet:update', (data) => {
+    if (typeof data?.balanceCents === 'number') {
+      S.wallet.balanceCents = data.balanceCents;
+    }
+    renderDashboard();
+    if (S.status === 'chatting') renderChatHeader();
+    if (data?.deltaCents > 0) {
+      toast(`+${fmtCents(data.deltaCents)} added to balance`, 'ok');
+    }
   });
 
   socket.on('session:replaced', () => {
@@ -811,10 +1128,10 @@ function connectSocket() {
     if (!S.chat || msg.chatId !== S.chat.chatId) return;
     if (S.messages.some((m) => m.id === msg.id)) return;
     S.messages.push({ ...msg, pending: false });
+    pendingScrollToHit = false;
     renderMessages();
 
     if (!msg.self) {
-      // Sound + notification + read receipt for incoming
       if (msg.type === 'text' || msg.type === 'image' || msg.type === 'file' || msg.type === 'audio') {
         playChime('received');
         const peer = S.chat.members.find((m) => !m.self);
@@ -827,6 +1144,7 @@ function connectSocket() {
           S.notifiedIds.add(msg.id);
           maybeNotify(peer?.name || 'New message', preview, `veil-${S.chat.chatId}`);
         }
+        if (document.visibilityState !== 'visible') bumpUnread();
         socket.emit('msg:read', { chatId: S.chat.chatId, ids: [msg.id] });
       }
     } else {
@@ -869,6 +1187,7 @@ function connectSocket() {
       }
     }
     msg.reactions.sort((a, b) => b.count - a.count);
+    pendingScrollToHit = false;
     renderMessages();
   });
 
@@ -878,6 +1197,7 @@ function connectSocket() {
     if (!msg) return;
     msg.text = data.text;
     msg.edited = data.editedAt;
+    pendingScrollToHit = false;
     renderMessages();
   });
 
@@ -890,6 +1210,7 @@ function connectSocket() {
     msg.type = 'deleted';
     msg.meta = null;
     msg.reactions = [];
+    pendingScrollToHit = false;
     renderMessages();
   });
 
@@ -933,6 +1254,7 @@ function connectSocket() {
     toast(messages[data.reason] || 'Chat ended', 'info');
     cleanupRecording();
     closeSearch();
+    closeLightbox();
     S.chat = null; S.messages = []; S.typing = {}; S.status = 'idle';
     pendingAttachment = null; S.replyTo = null; S.editing = null;
     renderAttachmentPreview(); renderReplyBar(); renderEditBar();
@@ -943,6 +1265,7 @@ function connectSocket() {
   socket.on('chat:left', () => {
     cleanupRecording();
     closeSearch();
+    closeLightbox();
     S.chat = null; S.messages = []; S.typing = {}; S.status = 'idle';
     pendingAttachment = null; S.replyTo = null; S.editing = null;
     renderAttachmentPreview(); renderReplyBar(); renderEditBar();
@@ -962,8 +1285,25 @@ function connectSocket() {
       block_failed: data.message || 'Could not block.',
       attachment_too_large: 'Attachment too large.',
       attachment_invalid: 'Unsupported attachment.',
+      insufficient_balance: data.message || 'Insufficient balance.',
     };
     toast(known[data.code] || data.message || data.code, 'err');
+
+    if (data.code === 'insufficient_balance') {
+      // roll back the optimistic bubble (matched by clientId)
+      if (data.clientId) {
+        S.messages = S.messages.filter((m) => m.clientId !== data.clientId);
+        pendingScrollToHit = false;
+        renderMessages();
+      }
+      if (Number.isInteger(data.balanceCents)) {
+        S.wallet.balanceCents = data.balanceCents;
+        renderDashboard();
+        if (S.status === 'chatting') renderChatHeader();
+      }
+      return;
+    }
+
     if (data.code === 'not_in_chat') { S.chat = null; S.messages = []; S.status = 'idle'; render(); }
   });
 }
@@ -977,10 +1317,13 @@ function enterChat(data) {
   S.status = 'chatting';
   S.typing = {};
   pendingAttachment = null; S.replyTo = null; S.editing = null;
+  S.search = { query: '', results: [], index: -1, open: false };
   renderAttachmentPreview(); renderReplyBar(); renderEditBar();
   Object.keys(typingTimers).forEach((k) => { clearTimeout(typingTimers[k]); delete typingTimers[k]; });
   ensureNotificationPermission();
   render();
+  loadDraft();
+  clearUnread();
 }
 
 function renderChatHeader() {
@@ -991,6 +1334,34 @@ function renderChatHeader() {
   $('peer-avatar').style.background = ((peer?.avatarColor || '#7c5cff') + '55');
   $('peer-dot').className = peer?.online ? 'w-2 h-2 rounded-full bg-emerald-400' : 'w-2 h-2 rounded-full bg-slate-500';
   $('peer-status').textContent = peer?.online ? 'Online' : 'Offline';
+
+  const balEl = $('chat-balance');
+  if (balEl) {
+    balEl.textContent = fmtCents(S.wallet.balanceCents);
+    balEl.className = 'text-xs px-2 py-1 rounded-lg border tabular-nums transition ' +
+      (S.wallet.balanceCents <= 0
+        ? 'bg-red-500/15 border-red-400/30 text-red-200 hover:bg-red-500/25'
+        : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10');
+  }
+}
+
+function appendHighlighted(parent, text, query, isCurrent) {
+  if (!query) { parent.textContent = text; return; }
+  const lower = text.toLowerCase();
+  const q = query.toLowerCase();
+  let idx = 0, pos = 0;
+  while (true) {
+    const found = lower.indexOf(q, idx);
+    if (found === -1) break;
+    if (found > pos) parent.appendChild(document.createTextNode(text.slice(pos, found)));
+    const mark = document.createElement('mark');
+    mark.className = 'search-hit' + (isCurrent ? ' current' : '');
+    mark.textContent = text.slice(found, found + q.length);
+    parent.appendChild(mark);
+    idx = found + q.length;
+    pos = idx;
+  }
+  if (pos < text.length) parent.appendChild(document.createTextNode(text.slice(pos)));
 }
 
 function renderMessages() {
@@ -998,25 +1369,43 @@ function renderMessages() {
   container.innerHTML = '';
   if (!S.chat) return;
 
-  for (const m of S.messages) {
+  const searchQ = (S.search.open && S.search.query) ? S.search.query : '';
+  const currentId = (S.search.index >= 0 && S.search.results[S.search.index]) || null;
+
+  let prev = null;
+  for (let i = 0; i < S.messages.length; i++) {
+    const m = S.messages[i];
+
+    if (m.type !== 'system' && (!prev || !sameDay(prev.ts, m.ts))) {
+      const sep = document.createElement('div');
+      sep.className = 'flex justify-center my-3';
+      sep.innerHTML = `<span class="text-[10px] uppercase tracking-wider text-slate-500 bg-white/5 px-2.5 py-0.5 rounded-full border border-white/5">${esc(dateLabel(m.ts))}</span>`;
+      container.appendChild(sep);
+    }
+
     const wrap = document.createElement('div');
-    wrap.className = 'flex ' + (m.type === 'system' ? 'justify-center' : (m.self ? 'justify-end' : 'justify-start'));
+    const grouped = prev && prev.type !== 'system' && m.type !== 'system'
+      && prev.author === m.author && prev.self === m.self
+      && Math.abs(m.ts - prev.ts) < 5 * 60 * 1000;
+
+    wrap.className = 'flex ' + (m.type === 'system' ? 'justify-center' : (m.self ? 'justify-end' : 'justify-start'))
+      + ' ' + (m.type === 'system' ? 'mt-2' : (grouped ? 'mt-1' : 'mt-3'));
     wrap.dataset.msgId = m.id || m.clientId || '';
 
     if (m.type === 'system') {
       wrap.innerHTML = `<div class="text-xs text-slate-500 italic px-3 py-1">${esc(m.text)}</div>`;
       container.appendChild(wrap);
+      prev = m;
       continue;
     }
 
-    /* Deleted placeholder */
     if (m.deleted) {
       wrap.innerHTML = `<div class="text-xs text-slate-500 italic px-3 py-1.5 rounded-full bg-white/5 border border-white/5">Message deleted</div>`;
       container.appendChild(wrap);
+      prev = m;
       continue;
     }
 
-    /* Determine effective type */
     const rawText = typeof m.text === 'string' ? m.text : '';
     const isDataUrl = rawText.startsWith('data:');
     let effType = m.type || 'text';
@@ -1028,11 +1417,10 @@ function renderMessages() {
     const isAttachment = (effType === 'image' || effType === 'file' || effType === 'audio') && isDataUrl;
 
     const bubble = document.createElement('div');
-    bubble.className = 'relative max-w-[80%] md:max-w-[60%] rounded-2xl px-4 py-2 animate-fade-in ' +
+    bubble.className = 'relative max-w-[80%] md:max-w-[60%] rounded-2xl px-4 py-2 animate-fade-in bubble-hover ' +
       (m.self ? 'bg-accent text-white rounded-br-md' : 'bg-ink-800 border border-white/10 rounded-bl-md');
     bubble.dataset.msgId = m.id || m.clientId || '';
 
-    /* Reply quote */
     if (m.replyTo) {
       const q = document.createElement('div');
       q.className = 'mb-2 pl-2 border-l-2 text-xs ' + (m.self ? 'border-white/40 text-white/80' : 'border-accent/60 text-slate-400');
@@ -1040,11 +1428,12 @@ function renderMessages() {
       bubble.appendChild(q);
     }
 
-    /* Content */
     if (isAttachment && effType === 'image') {
       bubble.classList.add('msg-image');
       const a = document.createElement('a');
-      a.href = rawText; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      a.href = rawText;
+      a.dataset.lightbox = '1';
+      a.title = 'Open image';
       const img = document.createElement('img');
       img.src = rawText; img.alt = m.meta?.name || 'image'; img.loading = 'lazy';
       img.style.maxHeight = '320px';
@@ -1071,19 +1460,17 @@ function renderMessages() {
     } else {
       const text = document.createElement('div');
       text.className = 'text-sm whitespace-pre-wrap break-words';
-      text.textContent = rawText;
+      appendHighlighted(text, rawText, searchQ, (m.id && m.id === currentId));
       bubble.appendChild(text);
     }
 
-    /* Caption for attachments */
     if (isAttachment && m.meta?.caption) {
       const cap = document.createElement('div');
       cap.className = 'text-sm mt-2 whitespace-pre-wrap break-words';
-      cap.textContent = m.meta.caption;
+      appendHighlighted(cap, m.meta.caption, searchQ, (m.id && m.id === currentId));
       bubble.appendChild(cap);
     }
 
-    /* Meta row */
     const meta = document.createElement('div');
     meta.className = 'text-[10px] mt-1 opacity-70 flex items-center gap-1 flex-wrap ' + (m.self ? 'justify-end' : '');
     meta.textContent = fmtTime(m.ts);
@@ -1105,7 +1492,6 @@ function renderMessages() {
     }
     bubble.appendChild(meta);
 
-    /* Reactions */
     if (m.reactions && m.reactions.length) {
       const rxRow = document.createElement('div');
       rxRow.className = 'flex flex-wrap gap-1 mt-1 ' + (m.self ? 'justify-end' : '');
@@ -1124,14 +1510,12 @@ function renderMessages() {
       bubble.appendChild(rxRow);
     }
 
-    /* Interaction triggers — right-click or long-press */
     if (m.id) {
       bubble.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         e.stopPropagation();
         openMessageMenu(m, e.clientX, e.clientY);
       });
-      // Long-press (touch)
       let pressTimer = null;
       let longPressed = false;
       bubble.addEventListener('touchstart', (e) => {
@@ -1152,14 +1536,21 @@ function renderMessages() {
 
     wrap.appendChild(bubble);
     container.appendChild(wrap);
+    prev = m;
   }
 
   const el = $('messages');
   const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
   if (nearBottom) el.scrollTop = el.scrollHeight;
+  updateScrollButton();
 
-  /* If search is open, re-apply highlights */
-  if (S.search.open && S.search.query) applySearchHighlights();
+  if (pendingScrollToHit) {
+    pendingScrollToHit = false;
+    requestAnimationFrame(() => {
+      const hit = document.querySelector('mark.search-hit.current');
+      if (hit) hit.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+  }
 }
 
 function renderTyping() {
@@ -1169,6 +1560,31 @@ function renderTyping() {
   el.classList.remove('hidden');
   el.textContent = names.length === 1 ? `${names[0]} is typing…` : `${names.slice(0,2).join(', ')} are typing…`;
 }
+
+function updateScrollButton() {
+  const el = $('messages');
+  const btn = $('scroll-bottom');
+  if (!el || !btn) return;
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  btn.classList.toggle('hidden', atBottom);
+}
+$('scroll-bottom').addEventListener('click', () => {
+  const el = $('messages');
+  el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+});
+
+function openLightbox(src) {
+  $('lightbox-img').src = src;
+  show('lightbox');
+}
+function closeLightbox() {
+  hide('lightbox');
+  $('lightbox-img').removeAttribute('src');
+}
+$('lightbox-close').addEventListener('click', closeLightbox);
+$('lightbox').addEventListener('click', (e) => {
+  if (e.target === $('lightbox')) closeLightbox();
+});
 
 /* ==================================================================== *
  *  MESSAGE ACTION MENU
@@ -1195,7 +1611,6 @@ function openMessageMenu(msg, x, y) {
     <div class="card p-1.5 space-y-0.5">${actions.join('')}</div>
   `;
 
-  /* Position: try to keep inside viewport */
   const menuW = 260, menuH = 180;
   const px = Math.min(x, window.innerWidth - menuW - 10);
   const py = Math.min(y, window.innerHeight - menuH - 10);
@@ -1204,7 +1619,6 @@ function openMessageMenu(msg, x, y) {
 
   show('msg-menu');
 
-  /* Wire quick reactions */
   menu.querySelectorAll('[data-emoji]').forEach((b) => {
     b.addEventListener('click', () => {
       socket.emit('msg:react', { chatId: S.chat.chatId, messageId: msg.id, emoji: b.dataset.emoji });
@@ -1212,7 +1626,6 @@ function openMessageMenu(msg, x, y) {
     });
   });
 
-  /* Wire actions */
   menu.querySelectorAll('[data-action]').forEach((b) => {
     b.addEventListener('click', () => {
       const a = b.dataset.action;
@@ -1224,7 +1637,6 @@ function openMessageMenu(msg, x, y) {
     });
   });
 
-  /* Close on outside click */
   setTimeout(() => {
     document.addEventListener('click', closeOnOutside, { once: true });
   }, 0);
@@ -1334,6 +1746,7 @@ function openSearch() {
   $('search-input').value = '';
   $('search-count').textContent = '0/0';
   $('search-input').focus();
+  pendingScrollToHit = false;
   renderMessages();
 }
 
@@ -1343,6 +1756,7 @@ function closeSearch() {
   S.search.results = [];
   S.search.index = -1;
   hide('search-bar');
+  pendingScrollToHit = false;
   renderMessages();
 }
 
@@ -1354,13 +1768,16 @@ function runSearch() {
     S.search.index = -1;
   } else {
     S.search.results = S.messages
-      .filter((m) => (m.type === 'text' || m.type === 'image' || m.type === 'file' || m.type === 'audio') &&
-                     !m.deleted &&
-                     (m.text || '').toLowerCase().includes(q))
+      .filter((m) => {
+        if (m.deleted) return false;
+        const hay = (m.text || '') + ' ' + (m.meta?.caption || '');
+        return hay.toLowerCase().includes(q);
+      })
       .map((m) => m.id || m.clientId);
     S.search.index = S.search.results.length > 0 ? 0 : -1;
   }
   updateSearchCount();
+  pendingScrollToHit = S.search.results.length > 0;
   renderMessages();
 }
 
@@ -1375,10 +1792,8 @@ function gotoSearchResult(delta) {
   if (!total) return;
   S.search.index = (S.search.index + delta + total) % total;
   updateSearchCount();
+  pendingScrollToHit = true;
   renderMessages();
-  // Scroll current hit into view
-  const el = document.querySelector('mark.search-hit.current');
-  if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
 $('search-input').addEventListener('input', debounce(runSearch, 150));
@@ -1392,18 +1807,6 @@ function debounce(fn, ms) {
     clearTimeout(t);
     t = setTimeout(() => fn(...args), ms);
   };
-}
-
-function applySearchHighlights() {
-  if (!S.search.query) return;
-  const q = S.search.query;
-  const currentId = S.search.index >= 0 ? S.search.results[S.search.index] : null;
-  // Re-render is already done by caller; just highlight matching text nodes in bubbles
-  document.querySelectorAll('#messages [data-msg-id]').forEach((node) => {
-    const msgId = node.dataset.msgId;
-    if (msgId !== currentId) return;
-    node.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  });
 }
 
 /* ==================================================================== *
@@ -1510,7 +1913,6 @@ async function handleFileSelect(file) {
   }
 }
 
-/* ---- Attach UI ---- */
 $('btn-attach').addEventListener('click', () => $('file-input').click());
 $('file-input').addEventListener('change', (e) => {
   const file = e.target.files?.[0];
@@ -1518,7 +1920,6 @@ $('file-input').addEventListener('change', (e) => {
   if (file) handleFileSelect(file);
 });
 
-/* Paste */
 inputEl.addEventListener('paste', (e) => {
   const items = e.clipboardData?.items || [];
   for (const item of items) {
@@ -1529,7 +1930,6 @@ inputEl.addEventListener('paste', (e) => {
   }
 });
 
-/* Drag & drop */
 const chatScreenEl = $('screen-chat');
 let dragCounter = 0;
 chatScreenEl.addEventListener('dragenter', (e) => {
@@ -1583,25 +1983,17 @@ async function startVoiceRecording() {
       finalizeVoiceBlob(blob, duration);
     };
 
-    S.recording = {
-      recorder, stream, chunks,
-      startTime: Date.now(),
-      timerId: null,
-      cancelled: false,
-    };
+    S.recording = { recorder, stream, chunks, startTime: Date.now(), timerId: null, cancelled: false };
     recorder.start();
     playChime('record');
 
-    /* UI */
     hide('composer');
     show('voice-bar');
     $('voice-timer').textContent = '0:00';
     S.recording.timerId = setInterval(() => {
       const elapsed = (Date.now() - S.recording.startTime) / 1000;
       $('voice-timer').textContent = fmtDuration(elapsed);
-      if (elapsed >= MAX_VOICE_SECONDS) {
-        stopVoiceRecording(false);
-      }
+      if (elapsed >= MAX_VOICE_SECONDS) stopVoiceRecording(false);
     }, 200);
 
   } catch (err) {
@@ -1652,14 +2044,9 @@ async function finalizeVoiceBlob(blob, duration) {
       ts: Date.now(), status: 'sent', pending: true, reactions: [],
     };
     S.messages.push(msg);
+    pendingScrollToHit = false;
     renderMessages();
-    socket.emit('msg:send', {
-      chatId: S.chat.chatId,
-      text: dataUrl,
-      type: 'audio',
-      meta,
-      clientId,
-    });
+    socket.emit('msg:send', { chatId: S.chat.chatId, text: dataUrl, type: 'audio', meta, clientId });
   } catch (err) {
     console.error(err);
     toast('Could not process voice message', 'err');
@@ -1698,7 +2085,6 @@ $('btn-report').addEventListener('click', () => {
   $('modal-confirm').className = 'btn-primary';
 });
 
-/* ---- Emoji picker with categories ---- */
 $('btn-emoji').addEventListener('click', () => {
   const picker = document.createElement('div');
   picker.className = 'fixed bottom-20 left-4 md:left-auto md:right-4 card p-2 z-50 w-[320px] max-w-[calc(100vw-2rem)]';
@@ -1727,6 +2113,7 @@ $('btn-emoji').addEventListener('click', () => {
         inputEl.selectionStart = inputEl.selectionEnd = start + e.length;
         picker.remove();
         inputEl.focus();
+        saveDraft();
       });
       grid.appendChild(b);
     }
@@ -1757,16 +2144,20 @@ $('btn-emoji').addEventListener('click', () => {
  *  COMPOSER
  * ==================================================================== */
 let typingTimeout = null;
+const saveDraftDebounced = debounce(saveDraft, 250);
+
 inputEl.addEventListener('input', () => {
   if (!S.chat) return;
   inputEl.style.height = 'auto';
   inputEl.style.height = Math.min(inputEl.scrollHeight, 128) + 'px';
+  saveDraftDebounced();
   socket.emit('typing', { chatId: S.chat.chatId, isTyping: true });
   clearTimeout(typingTimeout);
   typingTimeout = setTimeout(() => {
     socket.emit('typing', { chatId: S.chat.chatId, isTyping: false });
   }, 1500);
 });
+
 inputEl.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
   if (e.key === 'Escape') {
@@ -1779,18 +2170,29 @@ $('composer').addEventListener('submit', (e) => { e.preventDefault(); sendMessag
 function sendMessage() {
   if (!S.chat) return;
 
-  /* Editing */
+  /* Wallet pre-check — server is still authoritative */
+  if (!S.editing) {
+    const cost = pendingAttachment
+      ? S.wallet.attachmentCostCents
+      : S.wallet.messageCostCents;
+    if (cost > 0 && (S.wallet.balanceCents || 0) < cost) {
+      toast(`Insufficient balance — need ${fmtCents(cost)}`, 'err');
+      openDepositModal();
+      return;
+    }
+  }
+
   if (S.editing) {
     const text = inputEl.value.trim();
     if (!text) return;
     if (text === S.editing.originalText) { $('edit-cancel').click(); return; }
     socket.emit('msg:edit', { chatId: S.chat.chatId, messageId: S.editing.id, text });
-    // Optimistic update
     const msg = S.messages.find((m) => m.id === S.editing.id);
-    if (msg) { msg.text = text; msg.edited = Date.now(); renderMessages(); }
+    if (msg) { msg.text = text; msg.edited = Date.now(); pendingScrollToHit = false; renderMessages(); }
     S.editing = null;
     inputEl.value = '';
     inputEl.style.height = 'auto';
+    saveDraft();
     renderEditBar();
     updateSendButtonLabel();
     inputEl.focus();
@@ -1814,6 +2216,7 @@ function sendMessage() {
     };
     if (replyTo) msg.replyTo = replyTo;
     S.messages.push(msg);
+    pendingScrollToHit = false;
     renderMessages();
     const payload = { chatId: S.chat.chatId, text: att.dataUrl, type: att.kind, meta, clientId };
     if (replyTo) payload.replyTo = replyTo.id;
@@ -1827,6 +2230,7 @@ function sendMessage() {
     };
     if (replyTo) msg.replyTo = replyTo;
     S.messages.push(msg);
+    pendingScrollToHit = false;
     renderMessages();
     const payload = { chatId: S.chat.chatId, text: caption, clientId };
     if (replyTo) payload.replyTo = replyTo.id;
@@ -1836,6 +2240,7 @@ function sendMessage() {
   socket.emit('typing', { chatId: S.chat.chatId, isTyping: false });
   inputEl.value = '';
   inputEl.style.height = 'auto';
+  saveDraft();
   S.replyTo = null;
   renderReplyBar();
   inputEl.focus();
@@ -1860,26 +2265,34 @@ $('modal-cancel').addEventListener('click', closeModal);
 $('modal-confirm').addEventListener('click', () => modalOnConfirm?.());
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (!$('modal').classList.contains('hidden')) closeModal();
+    if (!$('lightbox').classList.contains('hidden')) closeLightbox();
+    else if (!$('modal').classList.contains('hidden')) closeModal();
     else if (!$('msg-menu').classList.contains('hidden')) closeMessageMenu();
   }
 });
 
-/* Close message menu on scroll */
-$('messages').addEventListener('scroll', closeMessageMenu, { passive: true });
+$('messages').addEventListener('scroll', () => {
+  closeMessageMenu();
+  updateScrollButton();
+}, { passive: true });
 window.addEventListener('resize', closeMessageMenu);
+
+$('messages').addEventListener('click', (e) => {
+  const link = e.target.closest('a[data-lightbox]');
+  if (!link) return;
+  e.preventDefault();
+  openLightbox(link.href);
+});
 
 /* ==================================================================== *
  *  KEYBOARD SHORTCUTS
  * ==================================================================== */
 document.addEventListener('keydown', (e) => {
   if (S.status !== 'chatting') return;
-  // Ctrl/Cmd + F → search
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
     e.preventDefault();
     openSearch();
   }
-  // Escape → close search
   if (e.key === 'Escape' && S.search.open) {
     closeSearch();
   }
@@ -1889,7 +2302,7 @@ document.addEventListener('keydown', (e) => {
  *  ADMIN
  * ==================================================================== */
 async function adminFetch(path, opts = {}) {
-  const token = localStorage.getItem('veil.admin') || '';
+  const token = localStorage.getItem(ADMIN_KEY) || '';
   const res = await fetch(`${API_URL}${path}`, {
     ...opts,
     headers: { ...(opts.headers || {}), Authorization: `Bearer ${token}` },
@@ -1900,17 +2313,19 @@ async function adminFetch(path, opts = {}) {
 
 async function adminLoad() {
   try {
-    const [stats, reports, users] = await Promise.all([
+    const [stats, reports, users, deposits] = await Promise.all([
       adminFetch('/admin/stats'),
       adminFetch('/admin/reports'),
       adminFetch('/admin/users?limit=100'),
+      adminFetch('/admin/deposits'),
     ]);
     hide('admin-login'); show('admin-panel');
     renderAdminStats(stats);
     renderAdminReports(reports.reports || []);
     renderAdminUsers(users.users || []);
+    renderAdminDeposits(deposits.deposits || []);
   } catch (e) {
-    localStorage.removeItem('veil.admin');
+    localStorage.removeItem(ADMIN_KEY);
     show('admin-login'); hide('admin-panel');
     $('admin-error').classList.remove('hidden');
   }
@@ -1934,6 +2349,8 @@ function renderAdminStats(s) {
     ['Total reports', s.counters.reports],
     ['Total blocks', s.counters.blocks],
     ['Matches made', s.counters.matchesMade],
+    ['Pending deposits', s.wallet?.pendingDeposits ?? 0],
+    ['Balance in system', fmtCents(s.wallet?.totalBalanceCents ?? 0)],
     ['Uptime (min)', Math.floor(s.system.uptimeSeconds / 60)],
     ['Database', s.system.database],
   ];
@@ -1943,6 +2360,42 @@ function renderAdminStats(s) {
       <div class="text-2xl font-semibold mt-1">${esc(String(value))}</div>
     </div>
   `).join('');
+}
+
+function renderAdminDeposits(deposits) {
+  const el = $('admin-deposits');
+  if (!el) return;
+  if (!deposits.length) {
+    el.innerHTML = '<div class="p-6 text-center text-slate-500">No deposits yet.</div>';
+    return;
+  }
+  el.innerHTML = deposits.map((d) => `
+    <div class="p-4 border-b border-white/5 last:border-0">
+      <div class="flex items-center gap-2 mb-1">
+        <span class="px-2 py-0.5 rounded-full text-xs ${
+          d.status === 'pending' ? 'bg-amber-500/20 text-amber-200'
+          : d.status === 'approved' ? 'bg-emerald-500/20 text-emerald-200'
+          : 'bg-slate-500/20 text-slate-300'
+        }">${esc(d.status)}</span>
+        <span class="text-sm font-semibold tabular-nums ml-auto">${esc(fmtCents(d.amount_cents))}</span>
+      </div>
+      <div class="text-xs text-slate-500">user ${esc(String(d.user_id).slice(0, 8))}… · ${esc(new Date(d.created_at).toLocaleString())}</div>
+      ${d.status === 'pending' ? `
+        <div class="mt-2 flex gap-2">
+          <button data-deposit-id="${esc(d.id)}" data-decision="approve" class="admin-deposit-btn btn-primary !px-3 !py-1 text-xs">Approve</button>
+          <button data-deposit-id="${esc(d.id)}" data-decision="reject" class="admin-deposit-btn btn-danger !px-3 !py-1 text-xs">Reject</button>
+        </div>` : ''}
+    </div>
+  `).join('');
+
+  el.querySelectorAll('.admin-deposit-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.depositId;
+      const decision = btn.dataset.decision;
+      await adminFetch(`/admin/deposits/${id}/${decision}`, { method: 'POST' });
+      adminLoad();
+    });
+  });
 }
 
 function renderAdminReports(reports) {
@@ -1991,6 +2444,7 @@ function renderAdminUsers(users) {
           <span class="font-medium truncate">${esc(u.display_name)}</span>
           <span class="text-xs px-2 py-0.5 rounded-full ${u.gender === 'male' ? 'bg-blue-500/20 text-blue-300' : 'bg-pink-500/20 text-pink-300'}">${esc(u.gender)}</span>
           ${u.is_suspended ? '<span class="text-xs px-2 py-0.5 rounded-full bg-red-500/20 text-red-300">suspended</span>' : ''}
+          <span class="text-xs px-2 py-0.5 rounded-full bg-white/5 text-slate-300 tabular-nums">${esc(fmtCents(u.balance_cents || 0))}</span>
         </div>
         <div class="text-xs text-slate-500 mt-0.5">@${esc(u.username)} · joined ${esc(new Date(u.created_at).toLocaleDateString())}</div>
       </div>
@@ -2017,7 +2471,7 @@ function renderAdminUsers(users) {
 $('admin-login-btn').addEventListener('click', () => {
   const token = $('admin-token-input').value.trim();
   if (!token) return;
-  localStorage.setItem('veil.admin', token);
+  localStorage.setItem(ADMIN_KEY, token);
   adminLoad();
 });
 $('admin-refresh').addEventListener('click', adminLoad);
@@ -2030,7 +2484,7 @@ const isAdmin = new URLSearchParams(location.search).has('admin');
 async function boot() {
   if (isAdmin) {
     showScreen('admin');
-    if (localStorage.getItem('veil.admin')) adminLoad();
+    if (localStorage.getItem(ADMIN_KEY)) adminLoad();
     return;
   }
 
@@ -2042,6 +2496,9 @@ async function boot() {
       if (res.ok) {
         const data = await res.json();
         S.user = data.user;
+        if (typeof data.user.balanceCents === 'number') {
+          S.wallet.balanceCents = data.user.balanceCents;
+        }
         connectSocket();
         render();
         return;
@@ -2059,7 +2516,7 @@ setInterval(() => {
   const cutoff = Date.now() - S.chat.retentionMinutes * 60_000;
   const before = S.messages.length;
   S.messages = S.messages.filter((m) => m.ts > cutoff || m.pending);
-  if (S.messages.length !== before) renderMessages();
+  if (S.messages.length !== before) { pendingScrollToHit = false; renderMessages(); }
 }, 30_000);
 
 boot();
