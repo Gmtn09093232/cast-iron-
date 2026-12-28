@@ -4,13 +4,16 @@
  *
  * Run:  node server.js
  *
- * ── Attachment flow (v2) ───────────────────────────────────────────────────
- *   Client emits msg:send { chatId, text: <data URL>, type: 'image'|'file',
- *                           meta: { name, size, mime, caption? }, clientId }
- *   Server validates, stores the data URL in msg.text, stores sanitized meta
- *   in msg.meta, and relays both to the peer via chat:message.
- *   On reconnect, chat:state replays the full history INCLUDING data URLs.
- *   Messages + their attachments are purged together by the retention timer.
+ * ── v2 message schema ──────────────────────────────────────────────────────
+ *   {
+ *     id, chatId, fromUserId, author, text, ts, type,
+ *     meta,          // attachments: { name, size, mime, duration?, caption? }
+ *     reactions,     // { [emoji]: [userId, ...] }
+ *     replyTo,       // { id, author, preview } | null
+ *     editedAt,      // timestamp | null
+ *     deletedAt,     // timestamp | null   (text cleared, only marker remains)
+ *     deliveredTo, readBy, expiresAt
+ *   }
  * ───────────────────────────────────────────────────────────────────────────
  */
 
@@ -44,17 +47,15 @@ const config = {
   reconnectGraceMs: num(process.env.RECONNECT_GRACE_SECONDS, 45) * 1000,
   maxMessageLength: num(process.env.MAX_MESSAGE_LENGTH, 1000),
 
-  /* ---- Attachment limits (raw byte sizes, before base64 overhead) ---- */
   maxImageBytes:          num(process.env.MAX_IMAGE_BYTES, 2 * 1024 * 1024),
   maxFileBytes:           num(process.env.MAX_FILE_BYTES,  5 * 1024 * 1024),
+  maxAudioBytes:          num(process.env.MAX_AUDIO_BYTES, 3 * 1024 * 1024),
   maxChatAttachmentBytes: num(process.env.MAX_CHAT_ATTACHMENT_BYTES, 30 * 1024 * 1024),
-
-  /* ---- Socket.IO packet buffer. 5 MB file → ~7 MB base64 → 10 MB is safe. ---- */
   maxHttpBufferSize:      num(process.env.MAX_HTTP_BUFFER_SIZE, 1e7),
 
   rateLimits: {
     message:    { capacity: 12, refillPerSec: 2 },
-    attachment: { capacity: 6,  refillPerSec: 0.5 },   // 6 burst, 1 per 2s sustained
+    attachment: { capacity: 6,  refillPerSec: 0.5 },
     event:      { capacity: 80, refillPerSec: 12 },
     report:     { capacity: 5,  refillPerSec: 0.05 },
     registerPerHourPerIp: 10,
@@ -91,6 +92,8 @@ const ADJECTIVES = ['Blue','Silent','Mystery','Shadow','Crimson','Frost','Neon',
 const NOUNS = ['Eagle','Wolf','Star','Fox','Raven','Comet','Falcon','Lynx','Nomad','Specter','Viper','Orbit',
   'Panda','Tiger','Koi','Hawk','Pulse','Wraith','Cobra','Phoenix','Owl','Dolphin','Jackal','Heron','Bison',
   'Moth','Dragon','Titan','Lark','Sparrow'];
+const AVATAR_COLORS = ['#7c5cff','#22d3ee','#f43f5e','#10b981','#f59e0b','#ec4899','#8b5cf6','#06b6d4','#84cc16','#ef4444'];
+const AVATAR_EMOJIS = ['😀','😎','🦊','🐺','🦉','🐼','🐯','🦁','🐸','🐨','🦄','👽','🤖','🎃','👾','🐙','🦋','🌙','⭐','🔥','💎','🎭','🎨','🎯','🎲','🎵','🚀','⚡','🌟','🍀'];
 
 function generateDisplayName() {
   if (Math.random() < 0.35) {
@@ -122,31 +125,25 @@ function cleanDisplayName(input) {
   return s;
 }
 
-/* ---- Attachment helpers ------------------------------------------------ */
-
+/* ---- Attachment helpers ---- */
 const IMAGE_MIMES = new Set([
   'image/jpeg', 'image/jpg', 'image/png', 'image/gif',
   'image/webp', 'image/avif', 'image/bmp',
 ]);
-
-/* Files served to users as downloads. Block types that are dangerous to
- * open when double-clicked (HTML/JS/SVG/executables). The client already
- * rasterises SVGs via canvas, so this is belt-and-braces for direct API use. */
+const AUDIO_MIMES = new Set([
+  'audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/wav',
+  'audio/x-m4a', 'audio/m4a', 'audio/aac',
+]);
 const BLOCKED_FILE_MIMES = new Set([
   'text/html', 'application/xhtml+xml', 'image/svg+xml',
   'application/javascript', 'text/javascript', 'application/x-javascript',
   'application/x-msdownload', 'application/x-executable', 'application/x-sh',
 ]);
 
-/**
- * Parse and validate a data URL.
- * Accepts both `data:<mime>;base64,<data>` and `data:<mime>,<urlencoded data>`.
- * Returns { mime, size (raw bytes), isBase64 } or null if malformed.
- */
 function parseDataUrl(str) {
   if (typeof str !== 'string') return null;
   if (str.length < 32) return null;
-  if (str.length > 15_000_000) return null;             // hard sanity cap (15 MB)
+  if (str.length > 15_000_000) return null;
   const m = /^data:([^;,]+)((?:;[^,]*)*),(.*)$/s.exec(str);
   if (!m) return null;
   const mime = m[1].toLowerCase().trim().slice(0, 100);
@@ -195,19 +192,17 @@ if (!dbEnabled) {
   console.warn('[db] Supabase not configured — using IN-MEMORY store. DATA IS LOST ON RESTART (dev only).');
 }
 
-const mem = {
-  users: new Map(),
-  usersByUsername: new Map(),
-  reports: [],
-  blocks: [],
-};
+const mem = { users: new Map(), usersByUsername: new Map(), reports: [], blocks: [] };
 
 const store = {
-  async createUser({ username, gender, passwordHash, displayName }) {
+  async createUser({ username, gender, passwordHash, displayName, avatarColor, avatarEmoji }) {
     if (supabase) {
       const { data, error } = await supabase
         .from('users')
-        .insert({ username, gender, password_hash: passwordHash, display_name: displayName })
+        .insert({
+          username, gender, password_hash: passwordHash,
+          display_name: displayName, avatar_color: avatarColor, avatar_emoji: avatarEmoji,
+        })
         .select()
         .single();
       if (error) throw error;
@@ -215,7 +210,8 @@ const store = {
     }
     const user = {
       id: randomUUID(), username, gender, password_hash: passwordHash,
-      display_name: displayName, token_version: 0, is_suspended: false,
+      display_name: displayName, avatar_color: avatarColor, avatar_emoji: avatarEmoji,
+      token_version: 0, is_suspended: false,
       created_at: new Date().toISOString(), last_seen: null,
     };
     mem.users.set(user.id, user);
@@ -225,8 +221,7 @@ const store = {
 
   async findUserByUsername(username) {
     if (supabase) {
-      const { data, error } = await supabase
-        .from('users').select('*').eq('username', username).maybeSingle();
+      const { data, error } = await supabase.from('users').select('*').eq('username', username).maybeSingle();
       if (error) throw error;
       return data;
     }
@@ -235,23 +230,21 @@ const store = {
 
   async getUserById(id) {
     if (supabase) {
-      const { data, error } = await supabase
-        .from('users').select('*').eq('id', id).maybeSingle();
+      const { data, error } = await supabase.from('users').select('*').eq('id', id).maybeSingle();
       if (error) throw error;
       return data;
     }
     return mem.users.get(id) || null;
   },
 
-  async updateDisplayName(id, displayName) {
+  async updateProfile(id, patch) {
     if (supabase) {
-      const { error } = await supabase
-        .from('users').update({ display_name: displayName }).eq('id', id);
+      const { error } = await supabase.from('users').update(patch).eq('id', id);
       if (error) throw error;
       return;
     }
     const u = mem.users.get(id);
-    if (u) u.display_name = displayName;
+    if (u) Object.assign(u, patch);
   },
 
   async bumpTokenVersion(id) {
@@ -268,8 +261,7 @@ const store = {
 
   async setSuspended(id, suspended) {
     if (supabase) {
-      const { error } = await supabase
-        .from('users').update({ is_suspended: suspended }).eq('id', id);
+      const { error } = await supabase.from('users').update({ is_suspended: suspended }).eq('id', id);
       if (error) throw error;
     } else {
       const u = mem.users.get(id);
@@ -319,8 +311,8 @@ const store = {
 
   async updateReport(id, status) {
     if (supabase) {
-      const { error } = await supabase
-        .from('reports').update({ status, reviewed_at: new Date().toISOString() }).eq('id', id);
+      const { error } = await supabase.from('reports')
+        .update({ status, reviewed_at: new Date().toISOString() }).eq('id', id);
       if (error) throw error;
       return;
     }
@@ -332,7 +324,7 @@ const store = {
     if (supabase) {
       const { data, error } = await supabase
         .from('users')
-        .select('id, username, gender, display_name, token_version, is_suspended, created_at, last_seen')
+        .select('id, username, gender, display_name, avatar_color, avatar_emoji, token_version, is_suspended, created_at, last_seen')
         .order('created_at', { ascending: false })
         .range(offset, offset + limit - 1);
       if (error) throw error;
@@ -371,23 +363,23 @@ const store = {
 };
 
 /* ==================================================================== *
- *  IN-MEMORY RUNTIME STATE
+ *  RUNTIME STATE
  * ==================================================================== */
-const sessions = new Map();        // socketId -> session
-const userSockets = new Map();     // userId -> socketId
-const chats = new Map();           // chatId -> chat
-const queues = { male: [], female: [] };  // [{ userId, socketId }]
+const sessions = new Map();
+const userSockets = new Map();
+const chats = new Map();
+const queues = { male: [], female: [] };
 
 const runtime = {
   startedAt: Date.now(),
   connections: 0, messages: 0, attachments: 0, rateLimited: 0,
-  reports: 0, blocks: 0, matchesMade: 0,
+  reports: 0, blocks: 0, matchesMade: 0, reactions: 0, edits: 0, deletes: 0,
 };
 
 let IO = null;
 
 /* ==================================================================== *
- *  JWT HELPERS
+ *  JWT
  * ==================================================================== */
 const signToken = (user) =>
   jwt.sign(
@@ -422,7 +414,7 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(self), camera=()');
   next();
 });
 
@@ -430,17 +422,16 @@ app.get('/health', (req, res) => {
   res.json({ ok: true, db: dbEnabled, uptime: Math.floor(process.uptime()) });
 });
 
-/* ---------------- Rate limiters (per IP, transient) ---------------- */
+/* Rate limiters per IP */
 const registerBuckets = new Map();
 const loginBuckets = new Map();
-
 function ipBucket(map, ip, capacity, refillPerSec) {
   let b = map.get(ip);
   if (!b) { b = new TokenBucket({ capacity, refillPerSec }); map.set(ip, b); }
   return b;
 }
 
-/* ---------------- Auth middleware ---------------- */
+/* ---- Auth middleware ---- */
 async function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
@@ -458,7 +449,18 @@ async function requireAuth(req, res, next) {
   next();
 }
 
-/* ---------------- Register ---------------- */
+/* ---- User projection ---- */
+const publicUser = (u) => ({
+  id: u.id,
+  username: u.username,
+  gender: u.gender,
+  displayName: u.display_name,
+  matchGender: u.gender === 'male' ? 'female' : 'male',
+  avatarColor: u.avatar_color || AVATAR_COLORS[0],
+  avatarEmoji: u.avatar_emoji || AVATAR_EMOJIS[0],
+});
+
+/* ---- Register ---- */
 app.post('/auth/register', async (req, res) => {
   try {
     const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || 'unknown';
@@ -492,26 +494,19 @@ app.post('/auth/register', async (req, res) => {
 
     const passwordHash = await bcrypt.hash(password, 10);
     const displayName = generateDisplayName();
-    const user = await store.createUser({ username, gender, passwordHash, displayName });
+    const avatarColor = pick(AVATAR_COLORS);
+    const avatarEmoji = pick(AVATAR_EMOJIS);
+    const user = await store.createUser({ username, gender, passwordHash, displayName, avatarColor, avatarEmoji });
 
     const token = signToken(user);
-    res.json({
-      token,
-      user: {
-        id: user.id,
-        username: user.username,
-        gender: user.gender,
-        displayName: user.display_name,
-        matchGender: user.gender === 'male' ? 'female' : 'male',
-      },
-    });
+    res.json({ token, user: publicUser(user) });
   } catch (e) {
     console.error('[register]', e);
     res.status(500).json({ error: 'server_error' });
   }
 });
 
-/* ---------------- Login ---------------- */
+/* ---- Login ---- */
 app.post('/auth/login', async (req, res) => {
   try {
     const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || 'unknown';
@@ -524,54 +519,49 @@ app.post('/auth/login', async (req, res) => {
     const password = String(body.password || '');
 
     const user = await store.findUserByUsername(username);
-    if (!user) {
-      return res.status(401).json({ error: 'invalid_credentials', message: 'Invalid username or password.' });
-    }
-    if (user.is_suspended) {
-      return res.status(403).json({ error: 'suspended', message: 'This account has been suspended.' });
-    }
+    if (!user) return res.status(401).json({ error: 'invalid_credentials', message: 'Invalid username or password.' });
+    if (user.is_suspended) return res.status(403).json({ error: 'suspended', message: 'This account has been suspended.' });
+
     const ok = await bcrypt.compare(password, user.password_hash);
-    if (!ok) {
-      return res.status(401).json({ error: 'invalid_credentials', message: 'Invalid username or password.' });
-    }
+    if (!ok) return res.status(401).json({ error: 'invalid_credentials', message: 'Invalid username or password.' });
 
     const token = signToken(user);
-    res.json({
-      token,
-      user: {
-        id: user.id,
-        username: user.username,
-        gender: user.gender,
-        displayName: user.display_name,
-        matchGender: user.gender === 'male' ? 'female' : 'male',
-      },
-    });
+    res.json({ token, user: publicUser(user) });
   } catch (e) {
     console.error('[login]', e);
     res.status(500).json({ error: 'server_error' });
   }
 });
 
-/* ---------------- Me ---------------- */
+/* ---- Me ---- */
 app.get('/auth/me', requireAuth, (req, res) => {
-  const u = req.user;
-  res.json({
-    user: {
-      id: u.id,
-      username: u.username,
-      gender: u.gender,
-      displayName: u.display_name,
-      matchGender: u.gender === 'male' ? 'female' : 'male',
-    },
-  });
+  res.json({ user: publicUser(req.user) });
 });
 
-/* ---------------- Update display name ---------------- */
+/* ---- Update profile ---- */
 app.patch('/auth/profile', requireAuth, async (req, res) => {
   try {
-    const name = cleanDisplayName(req.body?.displayName);
-    if (!name) return res.status(400).json({ error: 'invalid_name', message: '2–30 characters: letters, numbers, spaces, _ or -.' });
-    await store.updateDisplayName(req.user.id, name);
+    const patch = {};
+    if ('displayName' in req.body) {
+      const name = cleanDisplayName(req.body.displayName);
+      if (!name) return res.status(400).json({ error: 'invalid_name', message: '2–30 characters: letters, numbers, spaces, _ or -.' });
+      patch.display_name = name;
+    }
+    if ('avatarColor' in req.body) {
+      const c = String(req.body.avatarColor || '').trim();
+      if (!/^#[0-9a-f]{6}$/i.test(c)) return res.status(400).json({ error: 'invalid_color' });
+      patch.avatar_color = c.toLowerCase();
+    }
+    if ('avatarEmoji' in req.body) {
+      const e = String(req.body.avatarEmoji || '').trim();
+      if (e.length < 1 || e.length > 16) return res.status(400).json({ error: 'invalid_emoji' });
+      patch.avatar_emoji = e;
+    }
+    if (!Object.keys(patch).length) return res.status(400).json({ error: 'no_changes' });
+
+    await store.updateProfile(req.user.id, patch);
+
+    const updated = await store.getUserById(req.user.id);
 
     const sockId = userSockets.get(req.user.id);
     if (sockId && IO) {
@@ -579,23 +569,26 @@ app.patch('/auth/profile', requireAuth, async (req, res) => {
       if (sock) {
         const session = sessions.get(sockId);
         if (session) {
-          session.displayName = name;
+          if (patch.display_name) session.displayName = patch.display_name;
+          if (patch.avatar_color) session.avatarColor = patch.avatar_color;
+          if (patch.avatar_emoji) session.avatarEmoji = patch.avatar_emoji;
           if (session.activeChatId) {
             const chat = chats.get(session.activeChatId);
             if (chat) broadcastMembers(chat);
           }
         }
-        sock.emit('profile:updated', { displayName: name });
+        sock.emit('profile:updated', publicUser(updated));
       }
     }
-    res.json({ displayName: name });
+
+    res.json(publicUser(updated));
   } catch (e) {
     console.error('[profile]', e);
     res.status(500).json({ error: 'server_error' });
   }
 });
 
-/* ---------------- Logout ---------------- */
+/* ---- Logout ---- */
 app.post('/auth/logout', requireAuth, async (req, res) => {
   try {
     await store.bumpTokenVersion(req.user.id);
@@ -633,7 +626,7 @@ app.get('/admin/stats', requireAdmin, async (req, res) => {
     const waitingByGender = { male: queues.male.length, female: queues.female.length };
     const activeChats = [...chats.values()].length;
     const attachmentsInMemory = [...chats.values()].reduce(
-      (n, c) => n + c.messages.filter((m) => m.type === 'image' || m.type === 'file').length, 0);
+      (n, c) => n + c.messages.filter((m) => m.type === 'image' || m.type === 'file' || m.type === 'audio').length, 0);
 
     res.json({
       system: {
@@ -644,11 +637,7 @@ app.get('/admin/stats', requireAdmin, async (req, res) => {
         memoryMb: Math.round(process.memoryUsage().rss / 1048576),
       },
       counters: runtime,
-      registrations: {
-        totalMale: byGender.male,
-        totalFemale: byGender.female,
-        suspended,
-      },
+      registrations: { totalMale: byGender.male, totalFemale: byGender.female, suspended },
       live: {
         onlineMale: onlineByGender.male,
         onlineFemale: onlineByGender.female,
@@ -737,11 +726,9 @@ IO = new Server(server, {
   transports: ['websocket', 'polling'],
   pingInterval: 20_000,
   pingTimeout: 25_000,
-  /* Raised to allow base64 attachment payloads. 5 MB raw → ~7 MB base64 → 10 MB is safe. */
   maxHttpBufferSize: config.maxHttpBufferSize,
 });
 
-/* ---------------- Auth middleware — gender is loaded from the DB ---------------- */
 IO.use(async (socket, next) => {
   try {
     const token = socket.handshake.auth?.token;
@@ -754,8 +741,10 @@ IO.use(async (socket, next) => {
     if (user.is_suspended) return next(new Error('suspended'));
 
     socket.data.userId = user.id;
-    socket.data.gender = user.gender;         // authoritative, from DB
+    socket.data.gender = user.gender;
     socket.data.displayName = user.display_name;
+    socket.data.avatarColor = user.avatar_color || AVATAR_COLORS[0];
+    socket.data.avatarEmoji = user.avatar_emoji || AVATAR_EMOJIS[0];
     next();
   } catch (e) {
     console.error('[socket auth]', e);
@@ -770,7 +759,7 @@ const sockOfUser = (userId) => {
 const emitToUser = (userId, event, data) => sockOfUser(userId)?.emit(event, data);
 const fail = (socket, code, message) => socket.emit('app:error', { code, message: message || code });
 
-/* ---------------- Chat helpers ---------------- */
+/* ---- Chat helpers ---- */
 function membersOf(chat, viewerId) {
   return chat.memberIds.map((id) => {
     const s = sessions.get(userSockets.get(id));
@@ -778,6 +767,8 @@ function membersOf(chat, viewerId) {
       name: s?.displayName || 'Unknown',
       self: id === viewerId,
       online: Boolean(s?.connected),
+      avatarColor: s?.avatarColor || AVATAR_COLORS[0],
+      avatarEmoji: s?.avatarEmoji || AVATAR_EMOJIS[0],
     };
   });
 }
@@ -785,14 +776,25 @@ function membersOf(chat, viewerId) {
 function serialize(msg, viewerId) {
   const self = msg.fromUserId === viewerId;
   let status;
-  if (self && msg.type !== 'system') {
+  if (self && msg.type !== 'system' && !msg.deletedAt) {
     status = msg.readBy.size > 0 ? 'read' : msg.deliveredTo.size > 0 ? 'delivered' : 'sent';
   }
   const out = {
     id: msg.id, chatId: msg.chatId, author: msg.author, self,
-    text: msg.text, ts: msg.ts, type: msg.type || 'text', status,
+    text: msg.deletedAt ? '' : msg.text,
+    ts: msg.ts,
+    type: msg.deletedAt ? 'deleted' : (msg.type || 'text'),
+    status,
   };
-  if (msg.meta) out.meta = msg.meta;
+  if (msg.meta && !msg.deletedAt) out.meta = msg.meta;
+  if (msg.replyTo) out.replyTo = msg.replyTo;
+  if (msg.editedAt) out.edited = msg.editedAt;
+  if (msg.deletedAt) out.deleted = true;
+  if (msg.reactions && Object.keys(msg.reactions).length) {
+    out.reactions = Object.entries(msg.reactions)
+      .map(([emoji, users]) => ({ emoji, count: users.length, mine: users.includes(viewerId) }))
+      .sort((a, b) => b.count - a.count);
+  }
   return out;
 }
 
@@ -856,14 +858,10 @@ function leaveChat(userId, reason) {
 
   if (chat.memberIds.length === 0) closeChat(chat, 'empty');
   else { broadcastMembers(chat); broadcastSystem(chat, `${session.displayName} left`); }
-
-  if (chat.memberIds.length === 1) {
-    closeChat(chat, reason || 'peer_left');
-  }
+  if (chat.memberIds.length === 1) closeChat(chat, reason || 'peer_left');
 }
 
-/* ---------------- Matching — backend-enforced opposite gender ---------------- */
-const inQueue = (userId) => queues.male.some((e) => e.userId === userId) || queues.female.some((e) => e.userId === userId);
+/* ---- Matching ---- */
 const removeFromQueues = (userId) => {
   queues.male = queues.male.filter((e) => e.userId !== userId);
   queues.female = queues.female.filter((e) => e.userId !== userId);
@@ -926,7 +924,9 @@ function tryMatchFor(session) {
   return false;
 }
 
-/* ---------------- Connection ---------------- */
+/* ==================================================================== *
+ *  CONNECTION
+ * ==================================================================== */
 IO.on('connection', (socket) => {
   const userId = socket.data.userId;
   const gender = socket.data.gender;
@@ -943,6 +943,8 @@ IO.on('connection', (socket) => {
     userId,
     gender,
     displayName: socket.data.displayName,
+    avatarColor: socket.data.avatarColor,
+    avatarEmoji: socket.data.avatarEmoji,
     socketId: socket.id,
     connected: true,
     activeChatId: null,
@@ -962,6 +964,8 @@ IO.on('connection', (socket) => {
     displayName: session.displayName,
     gender,
     matchGender: gender === 'male' ? 'female' : 'male',
+    avatarColor: session.avatarColor,
+    avatarEmoji: session.avatarEmoji,
     retentionMinutes: config.retentionMs / 60_000,
     activeChatId: session.activeChatId,
   });
@@ -994,17 +998,14 @@ IO.on('connection', (socket) => {
     return false;
   };
 
-  /* ---------------- Match ---------------- */
+  /* ---- Match ---- */
   socket.on('match:find', () => {
     if (!allow('event')) return;
     session.lastActivity = Date.now();
     if (session.activeChatId) leaveChat(userId, 'left');
     removeFromQueues(userId);
-
     if (tryMatchFor(session)) return;
-
-    const myQueue = queues[gender];
-    myQueue.push({ userId, socketId: socket.id });
+    queues[gender].push({ userId, socketId: socket.id });
     socket.emit('match:waiting');
   });
 
@@ -1027,10 +1028,10 @@ IO.on('connection', (socket) => {
     leaveChat(userId, 'left');
   });
 
-  /* ---------------- Messages (text + attachments) ---------------- */
+  /* ---- Messages (text + attachments + reply) ---- */
   socket.on('msg:send', (payload) => {
     const rawType = String(payload?.type || 'text').toLowerCase();
-    const isAttachment = rawType === 'image' || rawType === 'file';
+    const isAttachment = rawType === 'image' || rawType === 'file' || rawType === 'audio';
 
     if (isAttachment) {
       if (!allow('attachment')) return;
@@ -1043,7 +1044,25 @@ IO.on('connection', (socket) => {
     const chat = chats.get(chatId);
     if (!chat || !chat.memberIds.includes(userId)) return fail(socket, 'not_in_chat');
 
-    /* ---------- Build message content ---------- */
+    /* --- Validate reply target --- */
+    let replyTo = null;
+    if (payload?.replyTo) {
+      const target = chat.messages.find((m) => m.id === payload.replyTo);
+      if (target && !target.deletedAt) {
+        let preview;
+        if (target.type === 'image') preview = '[Image]';
+        else if (target.type === 'file') preview = '[File]';
+        else if (target.type === 'audio') preview = '[Voice message]';
+        else preview = (target.text || '').slice(0, 100);
+        replyTo = {
+          id: target.id,
+          author: target.author,
+          preview,
+        };
+      }
+    }
+
+    /* --- Build message --- */
     let type = 'text';
     let text = '';
     let meta = null;
@@ -1052,45 +1071,43 @@ IO.on('connection', (socket) => {
       type = rawType;
       const raw = typeof payload?.text === 'string' ? payload.text : '';
       const parsed = parseDataUrl(raw);
-      if (!parsed) {
-        return fail(socket, 'attachment_invalid', 'Attachment is not a valid data URL.');
-      }
+      if (!parsed) return fail(socket, 'attachment_invalid', 'Attachment is not a valid data URL.');
 
-      const sizeLimit = type === 'image' ? config.maxImageBytes : config.maxFileBytes;
+      const sizeLimit =
+        type === 'image' ? config.maxImageBytes :
+        type === 'audio' ? config.maxAudioBytes :
+                           config.maxFileBytes;
       if (parsed.size > sizeLimit) {
-        return fail(
-          socket, 'attachment_too_large',
-          `Attachment too large (max ${Math.round(sizeLimit / 1048576)} MB).`,
-        );
+        return fail(socket, 'attachment_too_large', `Attachment too large (max ${Math.round(sizeLimit / 1048576)} MB).`);
       }
 
       if (type === 'image' && !IMAGE_MIMES.has(parsed.mime)) {
         return fail(socket, 'attachment_invalid', `Unsupported image type: ${parsed.mime}.`);
       }
+      if (type === 'audio') {
+        const base = parsed.mime.split(';')[0].trim().toLowerCase();
+        if (!AUDIO_MIMES.has(base) && !base.startsWith('audio/')) {
+          return fail(socket, 'attachment_invalid', `Unsupported audio type: ${parsed.mime}.`);
+        }
+      }
       if (type === 'file' && BLOCKED_FILE_MIMES.has(parsed.mime)) {
         return fail(socket, 'attachment_invalid', `File type not allowed: ${parsed.mime}.`);
       }
 
-      /* Per-chat storage cap. Data URLs are stored in msg.text; this prevents
-       * a single chat from accumulating an unbounded amount of RAM. */
       const currentAttachmentBytes = chat.messages.reduce((n, m) => {
-        if (m.type === 'image' || m.type === 'file') return n + (m.text?.length || 0);
+        if (m.type === 'image' || m.type === 'file' || m.type === 'audio') return n + (m.text?.length || 0);
         return n;
       }, 0);
       if (currentAttachmentBytes + raw.length > config.maxChatAttachmentBytes) {
-        return fail(
-          socket, 'attachment_too_large',
-          `Attachment storage limit reached for this chat (${Math.round(config.maxChatAttachmentBytes / 1048576)} MB).`,
-        );
+        return fail(socket, 'attachment_too_large',
+          `Attachment storage limit reached for this chat (${Math.round(config.maxChatAttachmentBytes / 1048576)} MB).`);
       }
 
-      /* Trust the server-computed size + MIME; keep the client's filename
-       * (sanitized) and optional caption (cleaned). */
-      meta = {
-        name: sanitizeFilename(payload?.meta?.name),
-        size: parsed.size,
-        mime: parsed.mime,
-      };
+      meta = { name: sanitizeFilename(payload?.meta?.name), size: parsed.size, mime: parsed.mime };
+      const duration = Number(payload?.meta?.duration);
+      if (Number.isFinite(duration) && duration > 0 && duration < 3600) {
+        meta.duration = Math.round(duration * 100) / 100;
+      }
       const caption = cleanText(payload?.meta?.caption, config.maxMessageLength);
       if (caption) meta.caption = caption;
 
@@ -1101,19 +1118,23 @@ IO.on('connection', (socket) => {
       if (!text) return;
     }
 
-    /* ---------- Persist ---------- */
+    /* --- Persist --- */
     const msg = {
       id: randomUUID(), chatId, fromUserId: userId, author: session.displayName,
       text, ts: Date.now(), type,
       deliveredTo: new Set(), readBy: new Set(),
       expiresAt: Date.now() + config.retentionMs,
+      reactions: {},
+      replyTo,
+      editedAt: null,
+      deletedAt: null,
     };
     if (meta) msg.meta = meta;
     chat.messages.push(msg);
     chat.lastActivity = Date.now();
     runtime.messages++;
 
-    /* ---------- Deliver ---------- */
+    /* --- Deliver --- */
     let deliveredCount = 0;
     for (const peerId of chat.memberIds) {
       if (peerId === userId) continue;
@@ -1135,6 +1156,95 @@ IO.on('connection', (socket) => {
     });
   });
 
+  /* ---- Reactions ---- */
+  socket.on('msg:react', (payload) => {
+    if (!allow('event')) return;
+    const chatId = String(payload?.chatId || '');
+    const chat = chats.get(chatId);
+    if (!chat || !chat.memberIds.includes(userId)) return fail(socket, 'not_in_chat');
+
+    const messageId = String(payload?.messageId || '');
+    const emoji = String(payload?.emoji || '').slice(0, 16);
+    if (!emoji) return;
+
+    const msg = chat.messages.find((m) => m.id === messageId);
+    if (!msg || msg.deletedAt) return fail(socket, 'invalid_message', 'Message not found.');
+
+    if (!msg.reactions) msg.reactions = {};
+    if (!msg.reactions[emoji]) msg.reactions[emoji] = [];
+
+    const idx = msg.reactions[emoji].indexOf(userId);
+    let added;
+    if (idx >= 0) {
+      msg.reactions[emoji].splice(idx, 1);
+      added = false;
+    } else {
+      msg.reactions[emoji].push(userId);
+      added = true;
+    }
+    if (msg.reactions[emoji].length === 0) delete msg.reactions[emoji];
+    runtime.reactions++;
+
+    for (const id of chat.memberIds) {
+      emitToUser(id, 'chat:reaction', {
+        chatId, messageId, emoji, userId,
+        displayName: session.displayName,
+        added,
+      });
+    }
+  });
+
+  /* ---- Edit ---- */
+  socket.on('msg:edit', (payload) => {
+    if (!allow('event')) return;
+    const chatId = String(payload?.chatId || '');
+    const chat = chats.get(chatId);
+    if (!chat || !chat.memberIds.includes(userId)) return fail(socket, 'not_in_chat');
+
+    const messageId = String(payload?.messageId || '');
+    const text = cleanText(payload?.text);
+    if (!text) return fail(socket, 'invalid_message', 'Message cannot be empty.');
+
+    const msg = chat.messages.find((m) => m.id === messageId);
+    if (!msg) return fail(socket, 'invalid_message', 'Message not found.');
+    if (msg.fromUserId !== userId) return fail(socket, 'invalid_message', 'You can only edit your own messages.');
+    if (msg.deletedAt) return fail(socket, 'invalid_message', 'Cannot edit a deleted message.');
+    if (msg.type !== 'text') return fail(socket, 'invalid_message', 'Only text messages can be edited.');
+
+    msg.text = text;
+    msg.editedAt = Date.now();
+    runtime.edits++;
+
+    for (const id of chat.memberIds) {
+      emitToUser(id, 'chat:edit', { chatId, messageId, text, editedAt: msg.editedAt });
+    }
+  });
+
+  /* ---- Delete ---- */
+  socket.on('msg:delete', (payload) => {
+    if (!allow('event')) return;
+    const chatId = String(payload?.chatId || '');
+    const chat = chats.get(chatId);
+    if (!chat || !chat.memberIds.includes(userId)) return fail(socket, 'not_in_chat');
+
+    const messageId = String(payload?.messageId || '');
+    const msg = chat.messages.find((m) => m.id === messageId);
+    if (!msg) return fail(socket, 'invalid_message', 'Message not found.');
+    if (msg.fromUserId !== userId) return fail(socket, 'invalid_message', 'You can only delete your own messages.');
+    if (msg.deletedAt) return;
+
+    msg.deletedAt = Date.now();
+    msg.text = '';
+    msg.meta = null;
+    msg.reactions = {};
+    runtime.deletes++;
+
+    for (const id of chat.memberIds) {
+      emitToUser(id, 'chat:delete', { chatId, messageId });
+    }
+  });
+
+  /* ---- Read receipts ---- */
   socket.on('msg:read', (payload) => {
     const chatId = String(payload?.chatId || '');
     const chat = chats.get(chatId);
@@ -1154,7 +1264,7 @@ IO.on('connection', (socket) => {
     }
   });
 
-  /* ---------------- Typing ---------------- */
+  /* ---- Typing ---- */
   socket.on('typing', (payload) => {
     const chatId = String(payload?.chatId || '');
     const chat = chats.get(chatId);
@@ -1169,13 +1279,12 @@ IO.on('connection', (socket) => {
     }
   });
 
-  /* ---------------- Block ---------------- */
+  /* ---- Block ---- */
   socket.on('user:block', async (payload) => {
     if (!allow('event')) return;
     const chatId = String(payload?.chatId || '');
     const chat = chats.get(chatId);
     if (!chat || !chat.memberIds.includes(userId)) return fail(socket, 'not_in_chat');
-
     const peerId = chat.memberIds.find((id) => id !== userId);
     if (!peerId) return fail(socket, 'block_failed', 'No peer in this chat.');
 
@@ -1185,12 +1294,11 @@ IO.on('connection', (socket) => {
       chatId,
       name: sessions.get(userSockets.get(peerId))?.displayName || 'User',
     });
-
     store.insertBlock({ blocker_id: userId, blocked_id: peerId }).catch(() => {});
     closeChat(chat, 'blocked');
   });
 
-  /* ---------------- Report ---------------- */
+  /* ---- Report ---- */
   socket.on('report:user', async (payload) => {
     if (!allow('report')) return;
     const chatId = String(payload?.chatId || '');
@@ -1204,42 +1312,31 @@ IO.on('connection', (socket) => {
     if (!peerId) return fail(socket, 'invalid_report', 'No peer to report.');
 
     const messageIds = Array.isArray(payload?.messageIds) ? payload.messageIds : [];
-
-    /* For attachments, store a short human summary instead of the data URL —
-     * dumping 5 MB of base64 into the reports table is wasteful and useless. */
     const excerpt = messageIds
       .map((id) => chat.messages.find((m) => m.id === id))
       .filter((m) => m && m.fromUserId === peerId)
       .slice(0, 10)
       .map((m) => {
-        if (m.type === 'image' || m.type === 'file') {
+        if (m.type === 'image' || m.type === 'file' || m.type === 'audio') {
           const sizeLabel = formatBytes(m.meta?.size || 0);
-          const label = m.type === 'image' ? 'Image' : 'File';
-          return {
-            ts: m.ts,
-            type: m.type,
-            text: `[${label}] ${m.meta?.name || 'attachment'} (${sizeLabel})`,
-          };
+          const label = m.type === 'image' ? 'Image' : m.type === 'audio' ? 'Voice' : 'File';
+          return { ts: m.ts, type: m.type, text: `[${label}] ${m.meta?.name || 'attachment'} (${sizeLabel})` };
         }
         return { ts: m.ts, text: m.text.slice(0, 500) };
       });
 
     runtime.reports++;
     await store.insertReport({
-      reporter_id: userId,
-      reported_id: peerId,
-      chat_id: chatId,
-      reason,
-      excerpt,
-      status: 'open',
+      reporter_id: userId, reported_id: peerId, chat_id: chatId,
+      reason, excerpt, status: 'open',
     }).catch(() => {});
 
     socket.emit('report:submitted', { ok: true });
   });
 
-  /* ---------------- Disconnect ---------------- */
+  /* ---- Disconnect ---- */
   socket.on('disconnect', () => {
-    if (userSockets.get(userId) !== socket.id) return; // superseded
+    if (userSockets.get(userId) !== socket.id) return;
     session.connected = false;
     userSockets.delete(userId);
     removeFromQueues(userId);
@@ -1265,16 +1362,11 @@ IO.on('connection', (socket) => {
  * ==================================================================== */
 const cleanupTimer = setInterval(() => {
   const now = Date.now();
-
-  /* Purge expired messages — this also frees any attachment data URLs
-   * stored in msg.text because the whole message object is removed. */
   for (const chat of chats.values()) {
     if (chat.messages.some((m) => m.expiresAt <= now)) {
       chat.messages = chat.messages.filter((m) => m.expiresAt > now);
     }
   }
-
-  /* Drop stale sessions */
   for (const [sid, s] of [...sessions.entries()]) {
     const stale = !s.connected && now - s.lastActivity > config.idleTimeoutMs;
     if (stale) {
@@ -1282,8 +1374,6 @@ const cleanupTimer = setInterval(() => {
       sessions.delete(sid);
     }
   }
-
-  /* Trim empty queues */
   queues.male = queues.male.filter((e) => userSockets.has(e.userId));
   queues.female = queues.female.filter((e) => userSockets.has(e.userId));
 }, 15_000);
@@ -1296,8 +1386,8 @@ server.listen(config.port, () => {
   console.log(`[server] listening on port ${config.port} (${config.nodeEnv})`);
   console.log(`[server] allowed origins: ${config.clientOrigins.join(', ') || '*'}`);
   console.log(`[server] database: ${dbEnabled ? 'Supabase connected' : 'IN-MEMORY (dev only)'}`);
-  console.log(`[server] attachments: images ≤ ${formatBytes(config.maxImageBytes)}, files ≤ ${formatBytes(config.maxFileBytes)}, ` +
-              `per-chat cap ${formatBytes(config.maxChatAttachmentBytes)}, buffer ${formatBytes(config.maxHttpBufferSize)}`);
+  console.log(`[server] attachments: images ≤ ${formatBytes(config.maxImageBytes)}, ` +
+              `audio ≤ ${formatBytes(config.maxAudioBytes)}, files ≤ ${formatBytes(config.maxFileBytes)}`);
 });
 
 const shutdown = () => {
@@ -1311,48 +1401,31 @@ process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 
 /* ==================================================================== *
- *  SUPABASE SQL SCHEMA — paste into the SQL editor
+ *  SUPABASE SQL — v2 schema
  * ==================================================================== *
  *
- * create extension if not exists "pgcrypto";
+ * -- Migration for existing databases:
+ * alter table public.users add column if not exists avatar_color text default '#7c5cff';
+ * alter table public.users add column if not exists avatar_emoji text default '😀';
  *
+ * -- Fresh install:
+ * create extension if not exists "pgcrypto";
  * create table if not exists public.users (
  *   id             uuid primary key default gen_random_uuid(),
  *   username       text unique not null check (username ~ '^[a-zA-Z0-9_-]{3,20}$'),
  *   gender         text not null check (gender in ('male','female')),
  *   password_hash  text not null,
  *   display_name   text not null,
+ *   avatar_color   text default '#7c5cff',
+ *   avatar_emoji   text default '😀',
  *   token_version  integer not null default 0,
  *   is_suspended   boolean not null default false,
  *   created_at     timestamptz not null default now(),
  *   last_seen      timestamptz
  * );
- *
- * create table if not exists public.reports (
- *   id            uuid primary key default gen_random_uuid(),
- *   created_at    timestamptz not null default now(),
- *   reporter_id   uuid references public.users(id) on delete set null,
- *   reported_id   uuid references public.users(id) on delete set null,
- *   chat_id       text,
- *   reason        text not null check (char_length(reason) between 1 and 500),
- *   excerpt       jsonb not null default '[]'::jsonb,
- *   status        text not null default 'open'
- *                 check (status in ('open','reviewing','actioned','dismissed')),
- *   reviewed_at   timestamptz
- * );
- *
- * create index if not exists reports_status_idx on public.reports (status, created_at desc);
- *
- * create table if not exists public.block_events (
- *   id          uuid primary key default gen_random_uuid(),
- *   created_at  timestamptz not null default now(),
- *   blocker_id  uuid references public.users(id) on delete set null,
- *   blocked_id  uuid references public.users(id) on delete set null
- * );
- *
- * -- Row Level Security: default deny for anon/authenticated.
- * -- Only the service_role key (used server-side) can read/write.
- * alter table public.users         enable row level security;
- * alter table public.reports       enable row level security;
- * alter table public.block_events  enable row level security;
+ * create table if not exists public.reports (...same as before...);
+ * create table if not exists public.block_events (...same as before...);
+ * alter table public.users enable row level security;
+ * alter table public.reports enable row level security;
+ * alter table public.block_events enable row level security;
  */
