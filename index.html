@@ -47,7 +47,6 @@
     @keyframes spin { to { transform: rotate(360deg); } }
     .spinner { animation: spin 1s linear infinite; }
 
-    /* ---------- Design system primitives ---------- */
     .card {
       background: rgba(17, 20, 40, 0.85);
       border: 1px solid rgba(255, 255, 255, 0.08);
@@ -103,48 +102,36 @@
     }
     input[type="checkbox"] { accent-color: #7c5cff; width: 1rem; height: 1rem; }
 
-    /* Attachment bubbles */
     .msg-image img { display:block; border-radius: 0.75rem; max-width: 100%; height: auto; }
     .msg-file a { color: inherit; text-decoration: none; }
     .msg-file a:hover { text-decoration: underline; }
 
-    /* Drop highlight */
     .drop-active { outline: 2px dashed rgba(124,92,255,0.6); outline-offset: -8px; }
 
-    /* Privacy blur */
     .privacy-blur { filter: blur(12px); transition: filter .15s ease-out; }
     #messages { transition: filter .15s ease-out; }
 
-    /* Voice recording pulse */
     @keyframes pulse-red { 0%,100% { opacity:1; } 50% { opacity:0.4; } }
     .recording-dot { animation: pulse-red 1s ease-in-out infinite; }
 
-    /* Message action menu */
     .msg-menu { animation: popIn .12s ease-out both; }
 
-    /* Search highlight */
     mark.search-hit { background: rgba(251,191,36,0.4); color: inherit; border-radius: 2px; padding: 0 1px; }
     mark.search-hit.current { background: rgba(251,191,36,0.85); box-shadow: 0 0 0 2px rgba(251,191,36,0.35); }
 
-    /* Lightbox */
     #lightbox img { animation: popIn .18s ease-out both; }
 
-    /* Scroll-to-bottom pill */
     #scroll-bottom { animation: fadeIn .2s ease-out both; }
 
-    /* Subtle message hover affordance */
     .bubble-hover:hover { box-shadow: 0 0 0 1px rgba(255,255,255,0.10), 0 10px 26px -16px rgba(0,0,0,0.7); }
 
-    /* Toast stacking */
     #toasts > div { pointer-events: auto; }
   </style>
 </head>
 <body class="text-slate-200 antialiased min-h-screen">
 
-<!-- ===== TOASTS ===== -->
 <div id="toasts" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none" aria-live="polite"></div>
 
-<!-- ===== AUTH ===== -->
 <section id="screen-auth" class="min-h-screen flex items-center justify-center px-4 py-10">
   <div class="w-full max-w-md">
     <div class="text-center mb-6">
@@ -216,7 +203,6 @@
   </div>
 </section>
 
-<!-- ===== DASHBOARD ===== -->
 <section id="screen-dashboard" class="hidden min-h-screen flex flex-col">
   <header class="safe-top px-6 py-4 flex items-center justify-between border-b border-white/10 bg-ink-900/60 backdrop-blur-xl">
     <div class="flex items-center gap-3">
@@ -256,7 +242,6 @@
       <div class="card p-4"><div class="text-xs text-slate-400">Looking for</div><div class="text-lg font-semibold mt-1" id="dash-match-gender">—</div></div>
     </div>
 
-    <!-- Wallet card -->
     <div class="card p-6">
       <div class="flex items-center justify-between gap-3">
         <div class="min-w-0">
@@ -282,7 +267,7 @@
         <li>• Your username, hashed password, gender, avatar and anonymous display name.</li>
         <li>• Reports you submit (reporter, reported, reason, and any message excerpts you selected).</li>
         <li>• Block events (blocker and blocked IDs).</li>
-        <li>• Wallet balance, deposits, and a ledger of every debit/credit.</li>
+        <li>• Wallet balance, deposits (including your uploaded proof screenshot), and a ledger of every debit/credit.</li>
         <li>• Technical metadata: connection times, IP addresses (for abuse prevention), and error logs.</li>
         <li>• Messages (including attachments you send) exist only in memory and are deleted automatically after the retention period.</li>
       </ul>
@@ -290,7 +275,6 @@
   </main>
 </section>
 
-<!-- ===== WAITING ===== -->
 <section id="screen-waiting" class="hidden min-h-screen flex items-center justify-center px-6">
   <div class="card p-8 text-center max-w-sm w-full">
     <div class="spinner w-10 h-10 mx-auto mb-4 rounded-full border-2 border-accent border-t-transparent"></div>
@@ -300,7 +284,6 @@
   </div>
 </section>
 
-<!-- ===== CHAT ===== -->
 <section id="screen-chat" class="hidden h-screen flex flex-col" style="height:100dvh">
   <header class="safe-top border-b border-white/10 bg-ink-900/70 backdrop-blur-xl px-3 md:px-4 py-3 flex items-center gap-3">
     <div id="peer-avatar" class="w-10 h-10 rounded-full grid place-items-center font-semibold text-lg flex-shrink-0" style="background: rgba(124,92,255,0.3);">?</div>
@@ -321,7 +304,6 @@
     </div>
   </header>
 
-  <!-- Search bar -->
   <div id="search-bar" class="hidden border-b border-white/10 bg-ink-900/70 backdrop-blur-xl px-3 py-2 flex items-center gap-2">
     <input id="search-input" type="text" placeholder="Search messages…"
       class="flex-1 bg-ink-800 border border-white/10 rounded-lg px-3 py-1.5 text-sm outline-none focus:border-accent" />
@@ -331,14 +313,12 @@
     <button id="search-close" class="btn-ghost !px-2 !py-1 text-xs" title="Close">✕</button>
   </div>
 
-  <!-- Messages + scroll pill -->
   <div class="relative flex-1 min-h-0">
     <div id="messages" class="absolute inset-0 overflow-y-auto scrollbar-thin px-3 md:px-6 py-4"></div>
     <button id="scroll-bottom" class="hidden absolute bottom-3 right-4 w-9 h-9 rounded-full bg-ink-800/90 border border-white/15 text-slate-200 grid place-items-center shadow-lg hover:bg-ink-700 transition" title="Jump to latest">↓</button>
   </div>
   <div id="typing" class="hidden px-4 pb-1 text-xs text-slate-400"></div>
 
-  <!-- Reply / Edit preview bars -->
   <div id="reply-bar" class="hidden border-t border-white/10 bg-ink-900/70 backdrop-blur-xl px-3 py-2 flex items-center gap-2">
     <div class="w-1 h-8 bg-accent rounded-full flex-shrink-0"></div>
     <div class="flex-1 min-w-0">
@@ -357,10 +337,8 @@
     <button id="edit-cancel" class="btn-ghost !px-2 !py-1 text-xs">✕</button>
   </div>
 
-  <!-- Attachment preview strip -->
   <div id="attachment-preview" class="hidden border-t border-white/10 bg-ink-900/70 backdrop-blur-xl px-3 py-2 flex items-center gap-3"></div>
 
-  <!-- Voice recording bar -->
   <div id="voice-bar" class="hidden border-t border-white/10 bg-ink-900/70 backdrop-blur-xl px-3 py-2 flex items-center gap-3">
     <span class="recording-dot w-3 h-3 rounded-full bg-red-500 flex-shrink-0"></span>
     <span class="text-sm font-medium">Recording</span>
@@ -381,7 +359,6 @@
   </form>
 </section>
 
-<!-- ===== ADMIN ===== -->
 <section id="screen-admin" class="hidden min-h-screen p-6 max-w-6xl mx-auto">
   <div class="flex items-center justify-between mb-6">
     <h1 class="text-xl font-semibold">Admin dashboard</h1>
@@ -408,7 +385,6 @@
   </div>
 </section>
 
-<!-- ===== MODAL ===== -->
 <div id="modal" class="hidden fixed inset-0 z-[90] bg-black/70 backdrop-blur-sm grid place-items-center p-4">
   <div class="card p-6 w-full max-w-sm">
     <h3 id="modal-title" class="text-lg font-semibold mb-2">Title</h3>
@@ -421,13 +397,11 @@
   </div>
 </div>
 
-<!-- ===== LIGHTBOX ===== -->
 <div id="lightbox" class="hidden fixed inset-0 z-[96] bg-black/90 backdrop-blur-sm grid place-items-center p-4">
   <button id="lightbox-close" class="absolute top-4 right-4 btn-ghost !px-3 !py-2 text-sm">✕ Close</button>
   <img id="lightbox-img" alt="Attachment preview" class="max-w-full max-h-full rounded-xl shadow-2xl" />
 </div>
 
-<!-- ===== MESSAGE ACTION MENU (popover) ===== -->
 <div id="msg-menu" class="hidden fixed z-[95] msg-menu"></div>
 
 <script>
@@ -445,20 +419,10 @@ const DRAFT_PREFIX = 'veil.draft.';
 
 const QUICK_REACTIONS = ['👍','❤️','😂','😮','😢','🎉'];
 
-const EMOJI_CATEGORIES = {
-  'Smileys': ['😀','😃','😄','😁','😆','😅','😂','🤣','😊','😇','🙂','😉','😍','🥰','😘','😗','😙','😚','😋','😛','😝','😜','🤪','🤨','🧐','🤓','😎','🥳','😏','😒','😞','😔','😟','😕','🙁','😣','😖','😫','😩','🥺','😢','😭','😤','😠','😡','🤬','🤯','😳','🥵','🥶','😱','😨','😰','😥','😓','🤗','🤔','🤭','🤫','🤥','😶','😐','😑','😬','🙄','😯','😦','😧','😮','😲','🥱','😴','🤤','😪','😵','🤐','🥴','🤢','🤮','🤧','😷','🤒','🤕'],
-  'Gestures': ['👍','👎','👌','✌️','🤞','🤟','🤘','🤙','👈','👉','👆','👇','☝️','👋','🤚','🖐️','✋','🖖','👏','🙌','🤲','🤝','🙏','💪','🦾','🖕','✍️','💅','🤳'],
-  'Hearts': ['❤️','🧡','💛','💚','💙','💜','🖤','🤍','🤎','💔','❣️','💕','💞','💓','💗','💖','💘','💝','💟'],
-  'Animals': ['🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🐔','🐧','🐦','🐤','🦆','🦅','🦉','🦇','🐺','🐗','🐴','🦄','🐝','🐛','🦋','🐌','🐞','🐜','🦟','🦗','🕷️','🦂','🐢','🐍','🦎','🦖','🦕','🐙','🦑','🦐','🦞','🦀','🐡','🐠','🐟','🐬','🐳','🐋','🦈','🐊','🐅','🐆','🦓','🦍','🦧','🐘','🦛','🦏','🐪','🐫','🦒','🦘','🐃','🐂','🐄','🐎','🐖','🐏','🐑','🦙','🐐','🦌','🐕','🐩','🦮','🐈','🦃','🦚','🦜'],
-  'Food': ['🍏','🍎','🍐','🍊','🍋','🍌','🍉','🍇','🍓','🍈','🍒','🍑','🥭','🍍','🥥','🥝','🍅','🍆','🥑','🥦','🥬','🥒','🌶️','🌽','🥕','🧄','🧅','🥔','🍠','🥐','🥯','🍞','🥖','🥨','🧀','🥚','🍳','🧈','🥞','🧇','🥓','🥩','🍗','🍖','🦴','🌭','🍔','🍟','🍕','🥪','🥙','🧆','🌮','🌯','🥗','🥘','🥫','🍝','🍜','🍲','🍛','🍣','🍱','🥟','🦪','🍤','🍙','🍚','🍘','🍥','🥠','🥮','🍢','🍡','🍧','🍨','🍦','🥧','🧁','🍰','🎂','🍮','🍭','🍬','🍫','🍿','🍩','🍪','🌰','🥜','🍯','🥛','🍼','☕','🍵','🧃','🥤','🍶','🍺','🍻','🥂','🍷','🥃','🍸','🍹','🧉'],
-  'Objects': ['⚽','🏀','🏈','⚾','🥎','🎾','🏐','🏉','🥏','🎱','🪀','🏓','🏸','🏒','🏑','🥍','🏏','🥅','⛳','🪁','🏹','🎣','🤿','🥊','🥋','🎽','🛹','🛷','⛸️','🥌','🎿','⛷️','🏂','🪂','🏋️','🤼','🤸','⛹️','🤺','🤾','🏌️','🏇','🧘','🏄','🏊','🤽','🚣','🧗','🚵','🚴','🏆','🥇','🥈','🥉','🏅','🎖️','🏵️','🎗️','🎫','🎟️','🎪','🤹','🎭','🩰','🎨','🎬','🎤','🎧','🎼','🎹','🥁','🎷','🎺','🎸','🪕','🎻','🎲','♟️','🎯','🎳','🎮','🎰','🧩'],
-  'Symbols': ['⭐','🌟','✨','⚡','🔥','💥','💫','💦','💨','🎉','🎊','🎈','🎁','🎀','🎗️','🏆','🥇','💎','⚙️','🔧','🔨','⚒️','🛠️','⛏️','🔩','⚖️','🔗','⛓️','🧰','🧲','🔫','💣','🧨','🪓','🔪','🗡️','⚔️','🛡️','🚬','⚰️','⚱️','🏺','🔮','📿','🧿','💈','⚗️','🔭','🔬','🕳️','🩹','🩺','💊','💉','🩸','🧬','🦠','🧫','🧪','🌡️','🧹','🧺','🧻','🚽','🚰','🚿','🛁','🛀','🧼','🪒','🧽','🧴','🛎️','🔑','🗝️','🚪','🪑','🛋️','🛏️','🛌','🧸','🪆','🖼️','🪞','🪟','🛍️','🛒','🎁','🎀','🎏','🎐','🎑','🧧','🎊','🎉','🎎','🏮','🎐','✉️','📩','📨','📧','💌','📥','📤','📦','🏷️','📪','📫','📬','📭','📮','📯','📜','📃','📄','📑','📊','📈','📉','🗒️','🗓️','📆','📅','📇','🗃️','🗳️','🗄️','📋','📁','📂','🗂️','🗞️','📰','📓','📔','📒','📕','📗','📘','📙','📚','📖','🔖','🧷','🔗','📎','🖇️','📐','📏','🧮','📌','📍','✂️','🖊️','🖋️','✒️','🖌️','🖍️','📝','✏️','🔍','🔎','🔏','🔐','🔒','🔓'],
-};
-
-/* ---- Attachment limits ---- */
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const MAX_FILE_BYTES  = 5 * 1024 * 1024;
 const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
+const MAX_PROOF_BYTES = 5 * 1024 * 1024;
 const MAX_VOICE_SECONDS = 180;
 const IMAGE_MAX_DIM   = 1600;
 const IMAGE_QUALITY   = 0.85;
@@ -582,15 +546,8 @@ const BASE_TITLE = document.title;
 function updateTitle() {
   document.title = unreadCount > 0 ? `(${unreadCount}) ${BASE_TITLE}` : BASE_TITLE;
 }
-function bumpUnread() {
-  unreadCount++;
-  updateTitle();
-}
-function clearUnread() {
-  if (unreadCount === 0) return;
-  unreadCount = 0;
-  updateTitle();
-}
+function bumpUnread() { unreadCount++; updateTitle(); }
+function clearUnread() { if (unreadCount === 0) return; unreadCount = 0; updateTitle(); }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') clearUnread();
 });
@@ -606,18 +563,14 @@ function ensureAudio() {
   if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {});
   return audioCtx;
 }
-
 function playChime(kind) {
   if (!S.settings.sound) return;
   const ctx = ensureAudio();
   if (!ctx) return;
-
   const now = ctx.currentTime;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-
+  osc.connect(gain); gain.connect(ctx.destination);
   if (kind === 'sent') {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(660, now);
@@ -649,22 +602,15 @@ async function ensureNotificationPermission() {
   if (!('Notification' in window)) return false;
   if (Notification.permission === 'granted') return true;
   if (Notification.permission === 'denied') return false;
-  try {
-    const result = await Notification.requestPermission();
-    return result === 'granted';
-  } catch { return false; }
+  try { return (await Notification.requestPermission()) === 'granted'; } catch { return false; }
 }
-
 function maybeNotify(peerName, body, tag) {
   if (!S.settings.notifications) return;
   if (Notification.permission !== 'granted') return;
   if (document.visibilityState === 'visible') return;
-
   try {
     const n = new Notification(peerName || 'New message', {
-      body: body.slice(0, 120),
-      tag: tag || 'veil-chat',
-      silent: !S.settings.sound,
+      body: body.slice(0, 120), tag: tag || 'veil-chat', silent: !S.settings.sound,
     });
     n.onclick = () => { window.focus(); n.close(); };
     setTimeout(() => { try { n.close(); } catch {} }, 8000);
@@ -678,12 +624,8 @@ document.addEventListener('visibilitychange', () => {
   const messages = $('messages');
   if (!messages) return;
   if (document.visibilityState === 'hidden') {
-    if (S.settings.privacyBlur && S.status === 'chatting') {
-      messages.classList.add('privacy-blur');
-    }
-  } else {
-    messages.classList.remove('privacy-blur');
-  }
+    if (S.settings.privacyBlur && S.status === 'chatting') messages.classList.add('privacy-blur');
+  } else messages.classList.remove('privacy-blur');
 });
 
 /* ==================================================================== *
@@ -727,20 +669,12 @@ function showScreen(name) {
   ['auth','dashboard','waiting','chat','admin'].forEach((n) => hide(`screen-${n}`));
   show(`screen-${name}`);
 }
-
 function render() {
   if (!S.user) { showScreen('auth'); return; }
   if (S.status === 'waiting') { showScreen('waiting'); return; }
-  if (S.status === 'chatting') {
-    showScreen('chat');
-    renderChatHeader();
-    renderMessages();
-    return;
-  }
-  showScreen('dashboard');
-  renderDashboard();
+  if (S.status === 'chatting') { showScreen('chat'); renderChatHeader(); renderMessages(); return; }
+  showScreen('dashboard'); renderDashboard();
 }
-
 function renderDashboard() {
   if (!S.user) return;
   const av = $('dash-avatar');
@@ -761,7 +695,6 @@ function renderDashboard() {
   $('btn-find').disabled = !S.connected || !S.ready;
   $('dash-status').textContent = S.connected ? 'Online' : 'Reconnecting…';
 
-  /* Wallet */
   const balEl = $('dash-balance');
   if (balEl) {
     balEl.textContent = fmtCents(S.wallet.balanceCents);
@@ -825,9 +758,7 @@ $('form-register').addEventListener('submit', async (e) => {
 function onAuthSuccess(data) {
   S.token = data.token;
   S.user = data.user;
-  if (typeof data.user.balanceCents === 'number') {
-    S.wallet.balanceCents = data.user.balanceCents;
-  }
+  if (typeof data.user.balanceCents === 'number') S.wallet.balanceCents = data.user.balanceCents;
   localStorage.setItem(TOKEN_KEY, S.token);
   connectSocket();
   render();
@@ -836,9 +767,7 @@ function onAuthSuccess(data) {
 $('btn-logout').addEventListener('click', async () => {
   try {
     if (S.token) {
-      await fetch(`${API_URL}/auth/logout`, {
-        method: 'POST', headers: { Authorization: `Bearer ${S.token}` },
-      });
+      await fetch(`${API_URL}/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${S.token}` } });
     }
   } catch {}
   cleanupRecording();
@@ -958,7 +887,7 @@ $('btn-settings').addEventListener('click', () => {
 });
 
 /* ==================================================================== *
- *  WALLET — DEPOSIT MODAL
+ *  WALLET — DEPOSIT MODAL (with proof photo)
  * ==================================================================== */
 function openDepositModal() {
   const min = S.wallet.depositMinCents;
@@ -969,9 +898,17 @@ function openDepositModal() {
     `<button type="button" data-amount="${c}" class="deposit-preset btn-ghost !px-3 !py-1.5 text-sm">${fmtCents(c)}</button>`
   ).join('');
 
+  let proofDataUrl = null;
+
+  const emptyProofHTML = `
+    <div class="text-center">
+      <button type="button" id="deposit-proof-btn" class="btn-ghost text-sm">📷 Upload proof screenshot</button>
+      <p class="text-[11px] text-slate-500 mt-2">Screenshot of your payment receipt / transfer confirmation. Max 5 MB.</p>
+    </div>`;
+
   openModal({
     title: 'Deposit balance',
-    body: `Add funds to your wallet. Each text message costs ${fmtCents(S.wallet.messageCostCents)}; each attachment costs ${fmtCents(S.wallet.attachmentCostCents)}.`,
+    body: `Current balance: ${fmtCents(S.wallet.balanceCents)}. Each text message costs ${fmtCents(S.wallet.messageCostCents)}; each attachment costs ${fmtCents(S.wallet.attachmentCostCents)}.`,
     fields: `
       <div class="space-y-3">
         <div>
@@ -981,6 +918,11 @@ function openDepositModal() {
             class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent" />
         </div>
         ${presetButtons ? `<div class="flex flex-wrap gap-2">${presetButtons}</div>` : ''}
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Payment proof photo <span class="text-red-400">*</span></label>
+          <input id="deposit-proof" type="file" accept="image/*" class="hidden" />
+          <div id="deposit-proof-preview" class="rounded-xl border border-white/10 bg-ink-800 p-3">${emptyProofHTML}</div>
+        </div>
         <p class="text-[11px] text-slate-500 leading-relaxed">
           Deposits are recorded as pending and reviewed by an admin before funds are credited.
           In development environments with auto-approval enabled, deposits credit instantly.
@@ -995,11 +937,15 @@ function openDepositModal() {
         toast(`Amount must be between ${fmtCents(min)} and ${fmtCents(max)}`, 'err');
         return;
       }
+      if (!proofDataUrl) {
+        toast('Please upload a proof photo', 'err');
+        return;
+      }
       try {
         const res = await fetch(`${API_URL}/wallet/deposit`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${S.token}` },
-          body: JSON.stringify({ amountCents, method: 'demo' }),
+          body: JSON.stringify({ amountCents, method: 'demo', proofImage: proofDataUrl }),
         });
         const data = await res.json();
         if (!res.ok) { toast(data.message || data.error || 'Deposit failed', 'err'); return; }
@@ -1021,11 +967,49 @@ function openDepositModal() {
         if (inp) inp.value = amt.toFixed(2);
       });
     });
+
+    const proofInput = $('deposit-proof');
+    const proofPreview = $('deposit-proof-preview');
+
+    proofPreview.addEventListener('click', (e) => {
+      if (e.target.closest('#deposit-proof-btn')) { proofInput.click(); return; }
+      if (e.target.closest('#deposit-proof-remove')) {
+        proofDataUrl = null;
+        proofPreview.innerHTML = emptyProofHTML;
+        return;
+      }
+    });
+
+    proofInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      if (!file.type.startsWith('image/')) { toast('Please select an image', 'err'); return; }
+      if (file.size > MAX_PROOF_BYTES) { toast(`Image too large (max ${fmtBytes(MAX_PROOF_BYTES)})`, 'err'); return; }
+      try {
+        let out = await compressImage(file, 1600, 0.85);
+        if (out.size > 1.5 * 1024 * 1024) out = await compressImage(file, 1200, 0.7);
+        proofDataUrl = out.dataUrl;
+        proofPreview.innerHTML = `
+          <div class="flex items-center gap-3 text-left">
+            <img src="${proofDataUrl}" class="w-16 h-16 rounded-lg object-cover flex-shrink-0 cursor-pointer border border-white/10 hover:border-accent transition" id="deposit-proof-thumb" alt="proof" />
+            <div class="flex-1 min-w-0">
+              <div class="text-sm font-medium truncate">${esc(file.name)}</div>
+              <div class="text-xs text-slate-400">${esc(fmtBytes(out.size))}</div>
+            </div>
+            <button type="button" id="deposit-proof-remove" class="btn-ghost !px-2 !py-1 text-xs">✕</button>
+          </div>`;
+        $('deposit-proof-thumb')?.addEventListener('click', () => openLightbox(proofDataUrl));
+      } catch (err) {
+        console.error(err);
+        toast('Could not read image', 'err');
+      }
+    });
+
     $('deposit-amount')?.focus();
   }, 0);
 }
 
-/* Wire deposit buttons (dashboard + chat header) */
 document.addEventListener('click', (e) => {
   if (e.target.closest('#btn-deposit')) { e.preventDefault(); openDepositModal(); }
   if (e.target.closest('#chat-balance')) { e.preventDefault(); openDepositModal(); }
@@ -1084,14 +1068,10 @@ function connectSocket() {
   });
 
   socket.on('wallet:update', (data) => {
-    if (typeof data?.balanceCents === 'number') {
-      S.wallet.balanceCents = data.balanceCents;
-    }
+    if (typeof data?.balanceCents === 'number') S.wallet.balanceCents = data.balanceCents;
     renderDashboard();
     if (S.status === 'chatting') renderChatHeader();
-    if (data?.deltaCents > 0) {
-      toast(`+${fmtCents(data.deltaCents)} added to balance`, 'ok');
-    }
+    if (data?.deltaCents > 0) toast(`+${fmtCents(data.deltaCents)} added to balance`, 'ok');
   });
 
   socket.on('session:replaced', () => {
@@ -1290,7 +1270,6 @@ function connectSocket() {
     toast(known[data.code] || data.message || data.code, 'err');
 
     if (data.code === 'insufficient_balance') {
-      // roll back the optimistic bubble (matched by clientId)
       if (data.clientId) {
         S.messages = S.messages.filter((m) => m.clientId !== data.clientId);
         pendingScrollToHit = false;
@@ -1431,9 +1410,7 @@ function renderMessages() {
     if (isAttachment && effType === 'image') {
       bubble.classList.add('msg-image');
       const a = document.createElement('a');
-      a.href = rawText;
-      a.dataset.lightbox = '1';
-      a.title = 'Open image';
+      a.href = rawText; a.dataset.lightbox = '1'; a.title = 'Open image';
       const img = document.createElement('img');
       img.src = rawText; img.alt = m.meta?.name || 'image'; img.loading = 'lazy';
       img.style.maxHeight = '320px';
@@ -1450,8 +1427,7 @@ function renderMessages() {
     } else if (isAttachment && effType === 'audio') {
       const audio = document.createElement('audio');
       audio.src = rawText; audio.controls = true;
-      audio.style.maxWidth = '260px';
-      audio.style.height = '36px';
+      audio.style.maxWidth = '260px'; audio.style.height = '36px';
       bubble.appendChild(audio);
       const meta = document.createElement('div');
       meta.className = 'text-xs opacity-70 mt-1';
@@ -1512,8 +1488,7 @@ function renderMessages() {
 
     if (m.id) {
       bubble.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
+        e.preventDefault(); e.stopPropagation();
         openMessageMenu(m, e.clientX, e.clientY);
       });
       let pressTimer = null;
@@ -1666,8 +1641,7 @@ function startReply(msg) {
 
   S.replyTo = { id: msg.id, author: msg.author, preview };
   S.editing = null;
-  renderReplyBar();
-  renderEditBar();
+  renderReplyBar(); renderEditBar();
   inputEl.focus();
 }
 
@@ -1691,8 +1665,7 @@ function startEdit(msg) {
   inputEl.value = msg.text;
   inputEl.style.height = 'auto';
   inputEl.style.height = Math.min(inputEl.scrollHeight, 128) + 'px';
-  renderReplyBar();
-  renderEditBar();
+  renderReplyBar(); renderEditBar();
   inputEl.focus();
   updateSendButtonLabel();
 }
@@ -1739,9 +1712,7 @@ $('btn-search').addEventListener('click', () => {
 
 function openSearch() {
   S.search.open = true;
-  S.search.query = '';
-  S.search.results = [];
-  S.search.index = -1;
+  S.search.query = ''; S.search.results = []; S.search.index = -1;
   show('search-bar');
   $('search-input').value = '';
   $('search-count').textContent = '0/0';
@@ -1752,9 +1723,7 @@ function openSearch() {
 
 function closeSearch() {
   S.search.open = false;
-  S.search.query = '';
-  S.search.results = [];
-  S.search.index = -1;
+  S.search.query = ''; S.search.results = []; S.search.index = -1;
   hide('search-bar');
   pendingScrollToHit = false;
   renderMessages();
@@ -1763,10 +1732,8 @@ function closeSearch() {
 function runSearch() {
   const q = $('search-input').value.trim().toLowerCase();
   S.search.query = q;
-  if (!q) {
-    S.search.results = [];
-    S.search.index = -1;
-  } else {
+  if (!q) { S.search.results = []; S.search.index = -1; }
+  else {
     S.search.results = S.messages
       .filter((m) => {
         if (m.deleted) return false;
@@ -1803,10 +1770,7 @@ $('search-close').addEventListener('click', closeSearch);
 
 function debounce(fn, ms) {
   let t;
-  return (...args) => {
-    clearTimeout(t);
-    t = setTimeout(() => fn(...args), ms);
-  };
+  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
 }
 
 /* ==================================================================== *
@@ -2170,7 +2134,6 @@ $('composer').addEventListener('submit', (e) => { e.preventDefault(); sendMessag
 function sendMessage() {
   if (!S.chat) return;
 
-  /* Wallet pre-check — server is still authoritative */
   if (!S.editing) {
     const cost = pendingAttachment
       ? S.wallet.attachmentCostCents
@@ -2290,12 +2253,9 @@ $('messages').addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (S.status !== 'chatting') return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
-    e.preventDefault();
-    openSearch();
+    e.preventDefault(); openSearch();
   }
-  if (e.key === 'Escape' && S.search.open) {
-    closeSearch();
-  }
+  if (e.key === 'Escape' && S.search.open) closeSearch();
 });
 
 /* ==================================================================== *
@@ -2362,6 +2322,7 @@ function renderAdminStats(s) {
   `).join('');
 }
 
+/* ---- ADMIN DEPOSITS (with proof thumbnails) ---- */
 function renderAdminDeposits(deposits) {
   const el = $('admin-deposits');
   if (!el) return;
@@ -2369,7 +2330,11 @@ function renderAdminDeposits(deposits) {
     el.innerHTML = '<div class="p-6 text-center text-slate-500">No deposits yet.</div>';
     return;
   }
-  el.innerHTML = deposits.map((d) => `
+
+  el.innerHTML = deposits.map((d) => {
+    const proof = d.proof_image || d.proofImage || '';
+    const hasProof = typeof proof === 'string' && proof.startsWith('data:image');
+    return `
     <div class="p-4 border-b border-white/5 last:border-0">
       <div class="flex items-center gap-2 mb-1">
         <span class="px-2 py-0.5 rounded-full text-xs ${
@@ -2380,13 +2345,26 @@ function renderAdminDeposits(deposits) {
         <span class="text-sm font-semibold tabular-nums ml-auto">${esc(fmtCents(d.amount_cents))}</span>
       </div>
       <div class="text-xs text-slate-500">user ${esc(String(d.user_id).slice(0, 8))}… · ${esc(new Date(d.created_at).toLocaleString())}</div>
+
+      ${hasProof ? `
+        <div class="mt-3">
+          <div class="text-[10px] uppercase tracking-wider text-slate-500 mb-1">Payment proof</div>
+          <img src="${proof}" alt="Payment proof"
+               class="proof-thumb max-h-36 rounded-lg border border-white/10 hover:border-accent transition cursor-pointer" />
+        </div>` : `
+        <div class="mt-2 text-xs text-amber-300">⚠️ No proof photo attached</div>`}
+
       ${d.status === 'pending' ? `
         <div class="mt-2 flex gap-2">
           <button data-deposit-id="${esc(d.id)}" data-decision="approve" class="admin-deposit-btn btn-primary !px-3 !py-1 text-xs">Approve</button>
           <button data-deposit-id="${esc(d.id)}" data-decision="reject" class="admin-deposit-btn btn-danger !px-3 !py-1 text-xs">Reject</button>
         </div>` : ''}
-    </div>
-  `).join('');
+    </div>`;
+  }).join('');
+
+  el.querySelectorAll('.proof-thumb').forEach((img) => {
+    img.addEventListener('click', () => openLightbox(img.src));
+  });
 
   el.querySelectorAll('.admin-deposit-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -2496,9 +2474,7 @@ async function boot() {
       if (res.ok) {
         const data = await res.json();
         S.user = data.user;
-        if (typeof data.user.balanceCents === 'number') {
-          S.wallet.balanceCents = data.user.balanceCents;
-        }
+        if (typeof data.user.balanceCents === 'number') S.wallet.balanceCents = data.user.balanceCents;
         connectSocket();
         render();
         return;
