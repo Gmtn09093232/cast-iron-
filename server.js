@@ -2,7 +2,10 @@
  * Anonymous Male & Female Chat — complete backend (single file)
  * Node.js + Express + Socket.IO + Supabase (with in-memory fallback for local dev)
  *
- * Run:  node server.js
+ * Run:  npm start   (or: node server.js)
+ *
+ * Option A deployment: this same process also serves index.html from the
+ * directory it is started in, so the frontend and API share one origin.
  *
  * ── v2 message schema ──────────────────────────────────────────────────────
  *   {
@@ -400,7 +403,23 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '32kb' }));
-app.use(express.static('.'));
+
+/* ---- Static frontend (index.html lives next to server.js) ----
+ * Serves the current directory but blocks files that must never be
+ * downloadable: server.js, package.json, node_modules, .git, .env. */
+const STATIC_DENY =
+  /^\/(?:server\.js|package(?:-lock)?\.json|\.env(?:\..*)?|node_modules(?:\/|$)|\.git(?:\/|$))/i;
+
+app.use((req, res, next) => {
+  if (STATIC_DENY.test(req.path)) return res.status(404).json({ error: 'not_found' });
+  next();
+});
+
+app.use(express.static('.', {
+  dotfiles: 'ignore',
+  index: 'index.html',
+  setHeaders(res) { res.setHeader('Cache-Control', 'no-cache'); },
+}));
 
 const origins = config.clientOrigins.length ? config.clientOrigins : true;
 app.use(cors({
@@ -1401,7 +1420,7 @@ process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 
 /* ==================================================================== *
- *  SUPABASE SQL — v2 schema
+ *  SUPABASE SQL — v2 schema (run once in the Supabase SQL editor)
  * ==================================================================== *
  *
  * -- Migration for existing databases:
@@ -1410,6 +1429,7 @@ process.on('SIGINT', shutdown);
  *
  * -- Fresh install:
  * create extension if not exists "pgcrypto";
+ *
  * create table if not exists public.users (
  *   id             uuid primary key default gen_random_uuid(),
  *   username       text unique not null check (username ~ '^[a-zA-Z0-9_-]{3,20}$'),
@@ -1423,9 +1443,30 @@ process.on('SIGINT', shutdown);
  *   created_at     timestamptz not null default now(),
  *   last_seen      timestamptz
  * );
- * create table if not exists public.reports (...same as before...);
- * create table if not exists public.block_events (...same as before...);
- * alter table public.users enable row level security;
- * alter table public.reports enable row level security;
+ *
+ * create table if not exists public.reports (
+ *   id           uuid primary key default gen_random_uuid(),
+ *   reporter_id  uuid not null references public.users(id) on delete cascade,
+ *   reported_id  uuid not null references public.users(id) on delete cascade,
+ *   chat_id      text,
+ *   reason       text not null,
+ *   excerpt      jsonb not null default '[]'::jsonb,
+ *   status       text not null default 'open'
+ *                check (status in ('open','reviewing','actioned','dismissed')),
+ *   created_at   timestamptz not null default now(),
+ *   reviewed_at  timestamptz
+ * );
+ *
+ * create table if not exists public.block_events (
+ *   id          uuid primary key default gen_random_uuid(),
+ *   blocker_id  uuid not null references public.users(id) on delete cascade,
+ *   blocked_id  uuid not null references public.users(id) on delete cascade,
+ *   created_at  timestamptz not null default now()
+ * );
+ *
+ * alter table public.users        enable row level security;
+ * alter table public.reports      enable row level security;
  * alter table public.block_events enable row level security;
+ *
+ * -- The service role key bypasses RLS, so no policies are required.
  */
