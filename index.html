@@ -19,8 +19,12 @@
           },
           keyframes: {
             fadeIn: { '0%':{opacity:0,transform:'translateY(6px)'}, '100%':{opacity:1,transform:'translateY(0)'} },
+            popIn:  { '0%':{opacity:0,transform:'scale(0.85)'}, '100%':{opacity:1,transform:'scale(1)'} },
           },
-          animation: { 'fade-in':'fadeIn .2s ease-out both' },
+          animation: {
+            'fade-in':'fadeIn .2s ease-out both',
+            'pop-in':'popIn .15s ease-out both',
+          },
         },
       },
     };
@@ -43,13 +47,28 @@
     @keyframes spin { to { transform: rotate(360deg); } }
     .spinner { animation: spin 1s linear infinite; }
 
-    /* Attachment message bubbles */
+    /* Attachment bubbles */
     .msg-image img { display:block; border-radius: 0.75rem; max-width: 100%; height: auto; }
     .msg-file a { color: inherit; text-decoration: none; }
     .msg-file a:hover { text-decoration: underline; }
 
     /* Drop highlight */
     .drop-active { outline: 2px dashed rgba(124,92,255,0.6); outline-offset: -8px; }
+
+    /* Privacy blur */
+    .privacy-blur { filter: blur(12px); transition: filter .15s ease-out; }
+    #messages { transition: filter .15s ease-out; }
+
+    /* Voice recording pulse */
+    @keyframes pulse-red { 0%,100% { opacity:1; } 50% { opacity:0.4; } }
+    .recording-dot { animation: pulse-red 1s ease-in-out infinite; }
+
+    /* Message action menu */
+    .msg-menu { animation: popIn .12s ease-out both; }
+
+    /* Search highlight */
+    mark.search-hit { background: rgba(251,191,36,0.4); color: inherit; border-radius: 2px; padding: 0 1px; }
+    mark.search-hit.current { background: rgba(251,191,36,0.8); }
   </style>
 </head>
 <body class="text-slate-200 antialiased min-h-screen">
@@ -74,7 +93,6 @@
         <button id="tab-register" class="flex-1 py-2 rounded-lg text-sm font-medium text-slate-400">Create account</button>
       </div>
 
-      <!-- Login form -->
       <form id="form-login" class="space-y-3">
         <div>
           <label class="block text-xs text-slate-400 mb-1">Username</label>
@@ -89,7 +107,6 @@
         <button type="submit" class="btn-primary w-full py-2.5">Sign in</button>
       </form>
 
-      <!-- Register form -->
       <form id="form-register" class="hidden space-y-3">
         <div>
           <label class="block text-xs text-slate-400 mb-1">Username</label>
@@ -97,30 +114,23 @@
             placeholder="3–20 chars, letters, numbers, _ or -"
             class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30" />
         </div>
-
         <div>
           <label class="block text-xs text-slate-400 mb-1">Gender</label>
           <div class="grid grid-cols-2 gap-2">
             <label class="cursor-pointer">
               <input type="radio" name="gender" value="male" class="peer sr-only" />
-              <div class="rounded-xl border border-white/10 bg-ink-800 px-3 py-2.5 text-center text-sm peer-checked:border-accent peer-checked:bg-accent/20 peer-checked:text-accent-soft transition">
-                ♂ Male
-              </div>
+              <div class="rounded-xl border border-white/10 bg-ink-800 px-3 py-2.5 text-center text-sm peer-checked:border-accent peer-checked:bg-accent/20 peer-checked:text-accent-soft transition">♂ Male</div>
             </label>
             <label class="cursor-pointer">
               <input type="radio" name="gender" value="female" class="peer sr-only" />
-              <div class="rounded-xl border border-white/10 bg-ink-800 px-3 py-2.5 text-center text-sm peer-checked:border-accent peer-checked:bg-accent/20 peer-checked:text-accent-soft transition">
-                ♀ Female
-              </div>
+              <div class="rounded-xl border border-white/10 bg-ink-800 px-3 py-2.5 text-center text-sm peer-checked:border-accent peer-checked:bg-accent/20 peer-checked:text-accent-soft transition">♀ Female</div>
             </label>
           </div>
-          <p class="text-[11px] text-slate-500 mt-1">Only two options are available. Matching is strictly opposite-gender.</p>
+          <p class="text-[11px] text-slate-500 mt-1">Only two options. Matching is strictly opposite-gender.</p>
         </div>
-
         <div>
           <label class="block text-xs text-slate-400 mb-1">Password</label>
-          <input id="reg-password" type="password" autocomplete="new-password" required
-            minlength="6" placeholder="At least 6 characters"
+          <input id="reg-password" type="password" autocomplete="new-password" required minlength="6" placeholder="At least 6 characters"
             class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30" />
         </div>
         <div>
@@ -132,10 +142,7 @@
       </form>
 
       <p class="text-[11px] text-slate-500 leading-relaxed mt-4">
-        <strong class="text-slate-400">Privacy note:</strong> your username is used only to sign in — it is never shown to
-        chat partners. Each user is assigned a random anonymous name like <span class="text-accent-soft">Blue Eagle</span>
-        or <span class="text-accent-soft">Silent Wolf</span>. The server records technical metadata (connection times,
-        IP addresses for abuse prevention, error logs). Complete anonymity is not guaranteed.
+        <strong class="text-slate-400">Privacy note:</strong> your username is used only to sign in — it is never shown to chat partners. Each user is assigned a random anonymous name like <span class="text-accent-soft">Blue Eagle</span> or <span class="text-accent-soft">Silent Wolf</span>. The server records technical metadata (connection times, IP addresses for abuse prevention, error logs). Complete anonymity is not guaranteed.
       </p>
     </div>
   </div>
@@ -145,9 +152,7 @@
 <section id="screen-dashboard" class="hidden min-h-screen flex flex-col">
   <header class="safe-top px-6 py-4 flex items-center justify-between border-b border-white/10 bg-ink-900/60 backdrop-blur-xl">
     <div class="flex items-center gap-3">
-      <div class="w-9 h-9 rounded-xl bg-accent grid place-items-center">
-        <span class="text-white font-bold">V</span>
-      </div>
+      <div class="w-9 h-9 rounded-xl bg-accent grid place-items-center"><span class="text-white font-bold">V</span></div>
       <div>
         <div class="font-semibold leading-tight">Veil</div>
         <div class="text-xs text-slate-400" id="dash-status">Online</div>
@@ -159,45 +164,37 @@
   <main class="flex-1 px-4 md:px-6 py-6 max-w-2xl w-full mx-auto space-y-4">
     <div class="card p-6">
       <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <div class="text-xs text-slate-400 mb-1">Your anonymous name</div>
-          <div class="text-2xl font-semibold truncate" id="dash-name">—</div>
-          <div class="flex items-center gap-2 mt-2">
-            <span id="dash-gender" class="px-2 py-0.5 rounded-full text-xs font-medium">—</span>
-            <span class="text-xs text-slate-500">@{username}</span>
+        <div class="flex items-center gap-4 min-w-0">
+          <div id="dash-avatar" class="w-14 h-14 rounded-2xl grid place-items-center text-2xl flex-shrink-0" style="background: rgba(124,92,255,0.2);">😀</div>
+          <div class="min-w-0">
+            <div class="text-xs text-slate-400 mb-1">Your anonymous name</div>
+            <div class="text-2xl font-semibold truncate" id="dash-name">—</div>
+            <div class="flex items-center gap-2 mt-2">
+              <span id="dash-gender" class="px-2 py-0.5 rounded-full text-xs font-medium">—</span>
+              <span class="text-xs text-slate-500">@{username}</span>
+            </div>
           </div>
         </div>
-        <button id="btn-rename" class="btn-ghost !px-3 !py-2 text-xs">Rename</button>
+        <button id="btn-rename" class="btn-ghost !px-3 !py-2 text-xs flex-shrink-0">Customize</button>
       </div>
     </div>
 
     <div class="grid grid-cols-3 gap-3">
-      <div class="card p-4">
-        <div class="text-xs text-slate-400">Status</div>
-        <div class="text-lg font-semibold mt-1" id="dash-current-status">Online</div>
-      </div>
-      <div class="card p-4">
-        <div class="text-xs text-slate-400">Chats this session</div>
-        <div class="text-lg font-semibold mt-1" id="dash-chats">0</div>
-      </div>
-      <div class="card p-4">
-        <div class="text-xs text-slate-400">Looking for</div>
-        <div class="text-lg font-semibold mt-1" id="dash-match-gender">—</div>
-      </div>
+      <div class="card p-4"><div class="text-xs text-slate-400">Status</div><div class="text-lg font-semibold mt-1" id="dash-current-status">Online</div></div>
+      <div class="card p-4"><div class="text-xs text-slate-400">Chats this session</div><div class="text-lg font-semibold mt-1" id="dash-chats">0</div></div>
+      <div class="card p-4"><div class="text-xs text-slate-400">Looking for</div><div class="text-lg font-semibold mt-1" id="dash-match-gender">—</div></div>
     </div>
 
     <div class="card p-6 text-center">
       <p class="text-sm text-slate-400 mb-4">Start an anonymous chat with an opposite-gender stranger.</p>
       <button id="btn-find" class="btn-primary w-full py-3 text-base" disabled>FIND</button>
-      <p class="text-[11px] text-slate-500 mt-3">
-        Matching is enforced by the server based on your registered gender. You will never be matched with the same gender.
-      </p>
+      <p class="text-[11px] text-slate-500 mt-3">Matching is enforced by the server based on your registered gender. You will never be matched with the same gender.</p>
     </div>
 
     <div class="card p-6">
       <h3 class="text-sm font-semibold text-slate-200 mb-2">What the server records</h3>
       <ul class="text-xs text-slate-400 space-y-1 leading-relaxed">
-        <li>• Your username, hashed password, gender and anonymous display name.</li>
+        <li>• Your username, hashed password, gender, avatar and anonymous display name.</li>
         <li>• Reports you submit (reporter, reported, reason, and any message excerpts you selected).</li>
         <li>• Block events (blocker and blocked IDs).</li>
         <li>• Technical metadata: connection times, IP addresses (for abuse prevention), and error logs.</li>
@@ -212,7 +209,7 @@
   <div class="card p-8 text-center max-w-sm w-full">
     <div class="spinner w-10 h-10 mx-auto mb-4 rounded-full border-2 border-accent border-t-transparent"></div>
     <h2 class="text-lg font-semibold">Looking for a partner…</h2>
-    <p class="text-sm text-slate-400 mt-2" id="waiting-hint">Waiting for an opposite-gender user to join the queue.</p>
+    <p class="text-sm text-slate-400 mt-2">Waiting for an opposite-gender user to join the queue.</p>
     <button id="btn-cancel-search" class="btn-ghost mt-6 w-full">Cancel</button>
   </div>
 </section>
@@ -220,7 +217,7 @@
 <!-- ===== CHAT ===== -->
 <section id="screen-chat" class="hidden h-screen flex flex-col" style="height:100dvh">
   <header class="safe-top border-b border-white/10 bg-ink-900/70 backdrop-blur-xl px-3 md:px-4 py-3 flex items-center gap-3">
-    <div class="w-9 h-9 rounded-full bg-accent/30 grid place-items-center text-accent-soft font-semibold text-sm" id="peer-avatar">?</div>
+    <div id="peer-avatar" class="w-10 h-10 rounded-full grid place-items-center font-semibold text-lg flex-shrink-0" style="background: rgba(124,92,255,0.3);">?</div>
     <div class="min-w-0 flex-1">
       <div class="flex items-center gap-2">
         <span id="peer-name" class="font-semibold truncate">Stranger</span>
@@ -229,6 +226,7 @@
       <div id="peer-status" class="text-xs text-slate-400 truncate">Online</div>
     </div>
     <div class="flex items-center gap-1">
+      <button id="btn-search" class="btn-ghost !px-2.5 !py-2 text-xs" title="Search (Ctrl+F)">🔍</button>
       <button id="btn-next" class="btn-ghost !px-2.5 !py-2 text-xs">Next</button>
       <button id="btn-report" class="btn-ghost !px-2.5 !py-2 text-xs">Report</button>
       <button id="btn-block" class="btn-danger !px-2.5 !py-2 text-xs">Block</button>
@@ -236,19 +234,59 @@
     </div>
   </header>
 
+  <!-- Search bar -->
+  <div id="search-bar" class="hidden border-b border-white/10 bg-ink-900/70 backdrop-blur-xl px-3 py-2 flex items-center gap-2">
+    <input id="search-input" type="text" placeholder="Search messages…"
+      class="flex-1 bg-ink-800 border border-white/10 rounded-lg px-3 py-1.5 text-sm outline-none focus:border-accent" />
+    <span id="search-count" class="text-xs text-slate-400 whitespace-nowrap">0/0</span>
+    <button id="search-prev" class="btn-ghost !px-2 !py-1 text-xs" title="Previous">↑</button>
+    <button id="search-next" class="btn-ghost !px-2 !py-1 text-xs" title="Next">↓</button>
+    <button id="search-close" class="btn-ghost !px-2 !py-1 text-xs" title="Close">✕</button>
+  </div>
+
   <div id="messages" class="flex-1 overflow-y-auto scrollbar-thin px-3 md:px-6 py-4 space-y-3"></div>
   <div id="typing" class="hidden px-4 pb-1 text-xs text-slate-400"></div>
+
+  <!-- Reply / Edit preview bars -->
+  <div id="reply-bar" class="hidden border-t border-white/10 bg-ink-900/70 backdrop-blur-xl px-3 py-2 flex items-center gap-2">
+    <div class="w-1 h-8 bg-accent rounded-full flex-shrink-0"></div>
+    <div class="flex-1 min-w-0">
+      <div class="text-[10px] text-accent-soft font-medium">Replying to <span id="reply-author"></span></div>
+      <div class="text-xs text-slate-400 truncate" id="reply-preview"></div>
+    </div>
+    <button id="reply-cancel" class="btn-ghost !px-2 !py-1 text-xs">✕</button>
+  </div>
+
+  <div id="edit-bar" class="hidden border-t border-white/10 bg-ink-900/70 backdrop-blur-xl px-3 py-2 flex items-center gap-2">
+    <div class="w-1 h-8 bg-amber-400 rounded-full flex-shrink-0"></div>
+    <div class="flex-1 min-w-0">
+      <div class="text-[10px] text-amber-300 font-medium">Editing message</div>
+      <div class="text-xs text-slate-400 truncate" id="edit-preview"></div>
+    </div>
+    <button id="edit-cancel" class="btn-ghost !px-2 !py-1 text-xs">✕</button>
+  </div>
 
   <!-- Attachment preview strip -->
   <div id="attachment-preview" class="hidden border-t border-white/10 bg-ink-900/70 backdrop-blur-xl px-3 py-2 flex items-center gap-3"></div>
 
+  <!-- Voice recording bar -->
+  <div id="voice-bar" class="hidden border-t border-white/10 bg-ink-900/70 backdrop-blur-xl px-3 py-2 flex items-center gap-3">
+    <span class="recording-dot w-3 h-3 rounded-full bg-red-500 flex-shrink-0"></span>
+    <span class="text-sm font-medium">Recording</span>
+    <span id="voice-timer" class="text-sm text-slate-400 tabular-nums">0:00</span>
+    <div class="flex-1"></div>
+    <button id="voice-cancel" class="btn-ghost !px-3 !py-1.5 text-xs">Cancel</button>
+    <button id="voice-send" class="btn-primary !px-3 !py-1.5 text-xs">Send</button>
+  </div>
+
   <form id="composer" class="safe-bottom border-t border-white/10 bg-ink-900/70 backdrop-blur-xl px-3 py-2 flex items-end gap-1.5">
     <button type="button" id="btn-attach" class="btn-ghost !px-3 !py-2" title="Attach image or file">📎</button>
     <button type="button" id="btn-emoji" class="btn-ghost !px-3 !py-2" title="Emoji">😀</button>
+    <button type="button" id="btn-voice" class="btn-ghost !px-3 !py-2" title="Voice message">🎤</button>
     <input type="file" id="file-input" class="hidden" />
     <textarea id="input" rows="1" maxlength="1000" placeholder="Type a message…"
       class="flex-1 resize-none bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30 max-h-32"></textarea>
-    <button type="submit" class="btn-primary !px-4 !py-2">Send</button>
+    <button type="submit" id="btn-send" class="btn-primary !px-4 !py-2">Send</button>
   </form>
 </section>
 
@@ -273,16 +311,8 @@
       <button id="admin-refresh" class="btn-ghost text-sm">Refresh</button>
     </div>
     <div id="admin-stats" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
-
-    <div>
-      <h2 class="text-lg font-semibold mb-3">Reports</h2>
-      <div id="admin-reports" class="card overflow-hidden"></div>
-    </div>
-
-    <div>
-      <h2 class="text-lg font-semibold mb-3">Users</h2>
-      <div id="admin-users" class="card overflow-hidden"></div>
-    </div>
+    <div><h2 class="text-lg font-semibold mb-3">Reports</h2><div id="admin-reports" class="card overflow-hidden"></div></div>
+    <div><h2 class="text-lg font-semibold mb-3">Users</h2><div id="admin-users" class="card overflow-hidden"></div></div>
   </div>
 </section>
 
@@ -299,6 +329,9 @@
   </div>
 </div>
 
+<!-- ===== MESSAGE ACTION MENU (popover) ===== -->
+<div id="msg-menu" class="hidden fixed z-[95] msg-menu"></div>
+
 <script>
 /* ==================================================================== *
  *  CONFIG
@@ -308,23 +341,26 @@ const API_URL = window.__API_URL__ || (location.hostname === 'localhost' || loca
   : location.origin);
 
 const TOKEN_KEY = 'veil.token';
-const EMOJIS = ['😀','😂','😍','🥺','😎','🤔','😅','😭','😡','👍','👎','❤️','🔥','✨','🎉','💯','😴','🤯','🥳','😇','🙃','😏','😬','🤗','👋','🙏'];
+const SETTINGS_KEY = 'veil.settings';
 
-/* ---- Attachment limits ------------------------------------------------ *
- *  NOTE FOR SERVER: these are encoded as base64 data URLs inside the
- *  message payload (in `text`). The server MUST:
- *    1. Raise socket.io's `maxHttpBufferSize` to at least ~10 MB
- *       (default is 1 MB) — e.g. new Server(httpServer, { maxHttpBufferSize: 1e7 })
- *    2. Accept and forward `type` and `meta` fields on `msg:send` /
- *       `chat:message` (or, at minimum, forward them verbatim).
- *    3. Apply the same 2 MB / 5 MB limits (or stricter) server-side —
- *       never trust client-side validation.
- *  Images are downscaled/compressed client-side (max 1600px, JPEG q=0.85)
- *  so most photos land well under 500 KB. Files are sent as-is.
- * --------------------------------------------------------------------- */
-const MAX_IMAGE_BYTES = 2 * 1024 * 1024;   // 2 MB raw image input
-const MAX_FILE_BYTES  = 5 * 1024 * 1024;   // 5 MB raw file input
-const IMAGE_MAX_DIM   = 1600;              // longest edge in px
+const QUICK_REACTIONS = ['👍','❤️','😂','😮','😢','🎉'];
+
+const EMOJI_CATEGORIES = {
+  'Smileys': ['😀','😃','😄','😁','😆','😅','😂','🤣','😊','😇','🙂','😉','😍','🥰','😘','😗','😙','😚','😋','😛','😝','😜','🤪','🤨','🧐','🤓','😎','🥳','😏','😒','😞','😔','😟','😕','🙁','😣','😖','😫','😩','🥺','😢','😭','😤','😠','😡','🤬','🤯','😳','🥵','🥶','😱','😨','😰','😥','😓','🤗','🤔','🤭','🤫','🤥','😶','😐','😑','😬','🙄','😯','😦','😧','😮','😲','🥱','😴','🤤','😪','😵','🤐','🥴','🤢','🤮','🤧','😷','🤒','🤕'],
+  'Gestures': ['👍','👎','👌','✌️','🤞','🤟','🤘','🤙','👈','👉','👆','👇','☝️','👋','🤚','🖐️','✋','🖖','👏','🙌','🤲','🤝','🙏','💪','🦾','🖕','✍️','💅','🤳'],
+  'Hearts': ['❤️','🧡','💛','💚','💙','💜','🖤','🤍','🤎','💔','❣️','💕','💞','💓','💗','💖','💘','💝','💟'],
+  'Animals': ['🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🐔','🐧','🐦','🐤','🦆','🦅','🦉','🦇','🐺','🐗','🐴','🦄','🐝','🐛','🦋','🐌','🐞','🐜','🦟','🦗','🕷️','🦂','🐢','🐍','🦎','🦖','🦕','🐙','🦑','🦐','🦞','🦀','🐡','🐠','🐟','🐬','🐳','🐋','🦈','🐊','🐅','🐆','🦓','🦍','🦧','🐘','🦛','🦏','🐪','🐫','🦒','🦘','🐃','🐂','🐄','🐎','🐖','🐏','🐑','🦙','🐐','🦌','🐕','🐩','🦮','🐈','🦃','🦚','🦜'],
+  'Food': ['🍏','🍎','🍐','🍊','🍋','🍌','🍉','🍇','🍓','🍈','🍒','🍑','🥭','🍍','🥥','🥝','🍅','🍆','🥑','🥦','🥬','🥒','🌶️','🌽','🥕','🧄','🧅','🥔','🍠','🥐','🥯','🍞','🥖','🥨','🧀','🥚','🍳','🧈','🥞','🧇','🥓','🥩','🍗','🍖','🦴','🌭','🍔','🍟','🍕','🥪','🥙','🧆','🌮','🌯','🥗','🥘','🥫','🍝','🍜','🍲','🍛','🍣','🍱','🥟','🦪','🍤','🍙','🍚','🍘','🍥','🥠','🥮','🍢','🍡','🍧','🍨','🍦','🥧','🧁','🍰','🎂','🍮','🍭','🍬','🍫','🍿','🍩','🍪','🌰','🥜','🍯','🥛','🍼','☕','🍵','🧃','🥤','🍶','🍺','🍻','🥂','🍷','🥃','🍸','🍹','🧉'],
+  'Objects': ['⚽','🏀','🏈','⚾','🥎','🎾','🏐','🏉','🥏','🎱','🪀','🏓','🏸','🏒','🏑','🥍','🏏','🥅','⛳','🪁','🏹','🎣','🤿','🥊','🥋','🎽','🛹','🛷','⛸️','🥌','🎿','⛷️','🏂','🪂','🏋️','🤼','🤸','⛹️','🤺','🤾','🏌️','🏇','🧘','🏄','🏊','🤽','🚣','🧗','🚵','🚴','🏆','🥇','🥈','🥉','🏅','🎖️','🏵️','🎗️','🎫','🎟️','🎪','🤹','🎭','🩰','🎨','🎬','🎤','🎧','🎼','🎹','🥁','🎷','🎺','🎸','🪕','🎻','🎲','♟️','🎯','🎳','🎮','🎰','🧩'],
+  'Symbols': ['⭐','🌟','✨','⚡','🔥','💥','💫','💦','💨','🎉','🎊','🎈','🎁','🎀','🎗️','🏆','🥇','💎','⚙️','🔧','🔨','⚒️','🛠️','⛏️','🔩','⚖️','🔗','⛓️','🧰','🧲','🔫','💣','🧨','🪓','🔪','🗡️','⚔️','🛡️','🚬','⚰️','⚱️','🏺','🔮','📿','🧿','💈','⚗️','🔭','🔬','🕳️','🩹','🩺','💊','💉','🩸','🧬','🦠','🧫','🧪','🌡️','🧹','🧺','🧻','🚽','🚰','🚿','🛁','🛀','🧼','🪒','🧽','🧴','🛎️','🔑','🗝️','🚪','🪑','🛋️','🛏️','🛌','🧸','🪆','🖼️','🪞','🪟','🛍️','🛒','🎁','🎀','🎏','🎐','🎑','🧧','🎊','🎉','🎎','🏮','🎐','✉️','📩','📨','📧','💌','📥','📤','📦','🏷️','📪','📫','📬','📭','📮','📯','📜','📃','📄','📑','📊','📈','📉','🗒️','🗓️','📆','📅','📇','🗃️','🗳️','🗄️','📋','📁','📂','🗂️','🗞️','📰','📓','📔','📒','📕','📗','📘','📙','📚','📖','🔖','🧷','🔗','📎','🖇️','📐','📏','🧮','📌','📍','✂️','🖊️','🖋️','✒️','🖌️','🖍️','📝','✏️','🔍','🔎','🔏','🔐','🔒','🔓'],
+};
+
+/* ---- Attachment limits ---- */
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const MAX_FILE_BYTES  = 5 * 1024 * 1024;
+const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
+const MAX_VOICE_SECONDS = 180;   // hard cap on voice recording length
+const IMAGE_MAX_DIM   = 1600;
 const IMAGE_QUALITY   = 0.85;
 
 /* ==================================================================== *
@@ -332,20 +368,43 @@ const IMAGE_QUALITY   = 0.85;
  * ==================================================================== */
 const S = {
   token: localStorage.getItem(TOKEN_KEY) || null,
-  user: null,             // { id, username, gender, displayName, matchGender }
+  user: null,
   connected: false,
   ready: false,
-  status: 'idle',         // idle | waiting | chatting
-  chat: null,             // { chatId, members, retentionMinutes }
+  status: 'idle',
+  chat: null,
   messages: [],
   typing: {},
   chatsThisSession: 0,
+  replyTo: null,       // { id, author, preview }
+  editing: null,       // { id, originalText }
+  recording: null,     // { recorder, stream, startTime, timerId }
+  search: { query: '', results: [], index: -1, open: false },
+  settings: loadSettings(),
+  notifiedIds: new Set(),
 };
 const typingTimers = {};
 
-/* Pending attachment waiting to be sent (shown in preview strip). */
-let pendingAttachment = null;
-//   { kind: 'image'|'file', dataUrl, name, size, mime }
+let pendingAttachment = null;  // { kind, dataUrl, name, size, mime }
+
+/* Audio context (created lazily on first user interaction) */
+let audioCtx = null;
+
+/* ==================================================================== *
+ *  SETTINGS
+ * ==================================================================== */
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    const defaults = { sound: true, notifications: true, privacyBlur: true };
+    return { ...defaults, ...(raw ? JSON.parse(raw) : {}) };
+  } catch {
+    return { sound: true, notifications: true, privacyBlur: true };
+  }
+}
+function saveSettings() {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(S.settings)); } catch {}
+}
 
 /* ==================================================================== *
  *  DOM HELPERS
@@ -354,9 +413,7 @@ const $ = (id) => document.getElementById(id);
 const show = (id) => $(id)?.classList.remove('hidden');
 const hide = (id) => $(id)?.classList.add('hidden');
 
-/* Composer reference — declared ONCE here, before any listener uses it.
-   (Previously declared later in the file, which caused a TDZ ReferenceError
-   at script load time and prevented all click handlers below from attaching.) */
+/* Composer reference — declared ONCE here, before any listener uses it */
 const inputEl = $('input');
 
 function esc(str) {
@@ -372,6 +429,12 @@ function fmtBytes(n) {
   if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
   return (n / 1024 / 1024).toFixed(2) + ' MB';
 }
+function fmtDuration(sec) {
+  sec = Math.max(0, Math.round(sec));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
 
 function toast(message, kind = 'info') {
   const colors = {
@@ -386,6 +449,97 @@ function toast(message, kind = 'info') {
   setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; }, 2600);
   setTimeout(() => el.remove(), 3000);
 }
+
+/* ==================================================================== *
+ *  SOUND EFFECTS (Web Audio, no files)
+ * ==================================================================== */
+function ensureAudio() {
+  if (!audioCtx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) audioCtx = new Ctx();
+  }
+  if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {});
+  return audioCtx;
+}
+
+function playChime(kind) {
+  if (!S.settings.sound) return;
+  const ctx = ensureAudio();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+
+  if (kind === 'sent') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(660, now);
+    osc.frequency.exponentialRampToValueAtTime(880, now + 0.05);
+    gain.gain.setValueAtTime(0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.start(now); osc.stop(now + 0.13);
+  } else if (kind === 'received') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, now);
+    osc.frequency.exponentialRampToValueAtTime(660, now + 0.12);
+    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.start(now); osc.stop(now + 0.19);
+  } else if (kind === 'record') {
+    osc.type = 'square';
+    osc.frequency.value = 440;
+    gain.gain.setValueAtTime(0.04, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    osc.start(now); osc.stop(now + 0.06);
+  }
+}
+
+/* ==================================================================== *
+ *  BROWSER NOTIFICATIONS
+ * ==================================================================== */
+async function ensureNotificationPermission() {
+  if (!S.settings.notifications) return false;
+  if (!('Notification' in window)) return false;
+  if (Notification.permission === 'granted') return true;
+  if (Notification.permission === 'denied') return false;
+  try {
+    const result = await Notification.requestPermission();
+    return result === 'granted';
+  } catch { return false; }
+}
+
+function maybeNotify(peerName, body, tag) {
+  if (!S.settings.notifications) return;
+  if (Notification.permission !== 'granted') return;
+  if (document.visibilityState === 'visible') return;
+
+  try {
+    const n = new Notification(peerName || 'New message', {
+      body: body.slice(0, 120),
+      tag: tag || 'veil-chat',
+      silent: !S.settings.sound,
+    });
+    n.onclick = () => { window.focus(); n.close(); };
+    setTimeout(() => { try { n.close(); } catch {} }, 8000);
+  } catch {}
+}
+
+/* ==================================================================== *
+ *  PRIVACY BLUR
+ * ==================================================================== */
+document.addEventListener('visibilitychange', () => {
+  const messages = $('messages');
+  if (!messages) return;
+  if (document.visibilityState === 'hidden') {
+    if (S.settings.privacyBlur && S.status === 'chatting') {
+      messages.classList.add('privacy-blur');
+    }
+  } else {
+    messages.classList.remove('privacy-blur');
+  }
+});
 
 /* ==================================================================== *
  *  SCREENS
@@ -410,11 +564,15 @@ function render() {
 
 function renderDashboard() {
   if (!S.user) return;
+  const av = $('dash-avatar');
+  av.textContent = S.user.avatarEmoji || '😀';
+  av.style.background = (S.user.avatarColor || '#7c5cff') + '33';
+  av.style.color = S.user.avatarColor || '#7c5cff';
+
   $('dash-name').textContent = S.user.displayName || '—';
   $('dash-gender').textContent = S.user.gender === 'male' ? '♂ Male' : '♀ Female';
   $('dash-gender').className = 'px-2 py-0.5 rounded-full text-xs font-medium ' +
     (S.user.gender === 'male' ? 'bg-blue-500/20 text-blue-300' : 'bg-pink-500/20 text-pink-300');
-  document.querySelectorAll('.username-display').forEach((el) => { el.textContent = `@${S.user.username}`; });
   const userSpan = document.querySelector('#screen-dashboard .text-xs.text-slate-500');
   if (userSpan) userSpan.textContent = `@${S.user.username}`;
 
@@ -446,8 +604,7 @@ $('form-login').addEventListener('submit', async (e) => {
   const password = $('login-password').value;
   try {
     const res = await fetch(`${API_URL}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password }),
     });
     const data = await res.json();
@@ -459,16 +616,14 @@ $('form-login').addEventListener('submit', async (e) => {
 $('form-register').addEventListener('submit', async (e) => {
   e.preventDefault();
   const username = $('reg-username').value.trim();
-  const genderEl = document.querySelector('input[name="gender"]:checked');
-  const gender = genderEl?.value || '';
+  const gender = document.querySelector('input[name="gender"]:checked')?.value || '';
   const password = $('reg-password').value;
   const confirmPassword = $('reg-confirm').value;
   if (!gender) { toast('Please choose a gender', 'err'); return; }
   if (password !== confirmPassword) { toast('Passwords do not match', 'err'); return; }
   try {
     const res = await fetch(`${API_URL}/auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, gender, password, confirmPassword }),
     });
     const data = await res.json();
@@ -489,44 +644,91 @@ $('btn-logout').addEventListener('click', async () => {
   try {
     if (S.token) {
       await fetch(`${API_URL}/auth/logout`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${S.token}` },
+        method: 'POST', headers: { Authorization: `Bearer ${S.token}` },
       });
     }
-  } catch { /* ignore */ }
+  } catch {}
+  cleanupRecording();
   S.token = null; S.user = null; S.chat = null; S.messages = []; S.status = 'idle';
-  pendingAttachment = null;
+  pendingAttachment = null; S.replyTo = null; S.editing = null;
   localStorage.removeItem(TOKEN_KEY);
-  if (socket) { socket.disconnect(); }
+  if (socket) socket.disconnect();
   render();
 });
 
+/* ---- Customize profile (name, avatar color, avatar emoji) ---- */
 $('btn-rename').addEventListener('click', () => {
+  const colors = ['#7c5cff','#22d3ee','#f43f5e','#10b981','#f59e0b','#ec4899','#8b5cf6','#06b6d4','#84cc16','#ef4444'];
+  const emojis = ['😀','😎','🦊','🐺','🦉','🐼','🐯','🦁','🐸','🐨','🦄','👽','🤖','🎃','👾','🐙','🦋','🌙','⭐','🔥','💎','🎭','🎨','🎯','🎲','🎵','🚀','⚡','🌟','🍀'];
+
+  const colorButtons = colors.map((c) =>
+    `<button type="button" data-color="${c}" class="avatar-color-btn w-8 h-8 rounded-full border-2 border-white/10 ${S.user.avatarColor === c ? 'ring-2 ring-accent' : ''}" style="background:${c}"></button>`
+  ).join('');
+
+  const emojiButtons = emojis.map((e) =>
+    `<button type="button" data-emoji="${e}" class="avatar-emoji-btn w-9 h-9 rounded-lg text-xl hover:bg-white/10 ${S.user.avatarEmoji === e ? 'bg-accent/30 ring-2 ring-accent' : ''}">${e}</button>`
+  ).join('');
+
   openModal({
-    title: 'Change your anonymous name',
-    body: 'This is what chat partners see. 2–30 characters.',
-    fields: `<input id="modal-name-input" maxlength="30"
-      class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent"
-      value="${esc(S.user?.displayName || '')}" />`,
+    title: 'Customize your profile',
+    body: 'These are visible to your chat partners.',
+    fields: `
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Display name</label>
+          <input id="modal-name-input" maxlength="30" value="${esc(S.user.displayName || '')}"
+            class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-2">Avatar color</label>
+          <div class="flex flex-wrap gap-2">${colorButtons}</div>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-2">Avatar emoji</label>
+          <div class="grid grid-cols-8 gap-1 max-h-40 overflow-y-auto scrollbar-thin">${emojiButtons}</div>
+        </div>
+      </div>`,
     confirmText: 'Save',
     onConfirm: async () => {
       const name = $('modal-name-input')?.value?.trim();
       if (!name) return;
+      const colorEl = document.querySelector('.avatar-color-btn.ring-2');
+      const emojiEl = document.querySelector('.avatar-emoji-btn.bg-accent\\/30');
+      const avatarColor = colorEl?.dataset.color || S.user.avatarColor;
+      const avatarEmoji = emojiEl?.dataset.emoji || S.user.avatarEmoji;
       try {
         const res = await fetch(`${API_URL}/auth/profile`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${S.token}` },
-          body: JSON.stringify({ displayName: name }),
+          body: JSON.stringify({ displayName: name, avatarColor, avatarEmoji }),
         });
         const data = await res.json();
-        if (!res.ok) { toast(data.message || 'Update failed', 'err'); return; }
+        if (!res.ok) { toast(data.message || data.error || 'Update failed', 'err'); return; }
         S.user.displayName = data.displayName;
+        S.user.avatarColor = data.avatarColor;
+        S.user.avatarEmoji = data.avatarEmoji;
         renderDashboard();
         closeModal();
-        toast('Name updated', 'ok');
+        toast('Profile updated', 'ok');
       } catch { toast('Network error', 'err'); }
     },
   });
+
+  // Wire up color/emoji selection inside the modal
+  setTimeout(() => {
+    document.querySelectorAll('.avatar-color-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('.avatar-color-btn').forEach((x) => x.classList.remove('ring-2','ring-accent'));
+        b.classList.add('ring-2','ring-accent');
+      });
+    });
+    document.querySelectorAll('.avatar-emoji-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('.avatar-emoji-btn').forEach((x) => x.classList.remove('bg-accent/30','ring-2','ring-accent'));
+        b.classList.add('bg-accent/30','ring-2','ring-accent');
+      });
+    });
+  }, 0);
 });
 
 /* ==================================================================== *
@@ -540,10 +742,8 @@ function connectSocket() {
     autoConnect: true,
     transports: ['websocket', 'polling'],
     auth: { token: S.token },
-    reconnection: true,
-    reconnectionAttempts: Infinity,
-    reconnectionDelay: 700,
-    reconnectionDelayMax: 5000,
+    reconnection: true, reconnectionAttempts: Infinity,
+    reconnectionDelay: 700, reconnectionDelayMax: 5000,
     timeout: 12_000,
   });
 
@@ -554,20 +754,15 @@ function connectSocket() {
     const msg = err?.message || 'Connection failed';
     if (msg === 'unauthorized' || msg === 'session_expired') {
       toast('Session expired. Please sign in again.', 'err');
-      S.token = null; S.user = null; localStorage.removeItem(TOKEN_KEY);
-      render();
+      S.token = null; S.user = null; localStorage.removeItem(TOKEN_KEY); render();
     } else if (msg === 'suspended') {
       toast('This account has been suspended.', 'err');
-      S.token = null; S.user = null; localStorage.removeItem(TOKEN_KEY);
-      render();
-    } else {
-      renderDashboard();
-    }
+      S.token = null; S.user = null; localStorage.removeItem(TOKEN_KEY); render();
+    } else renderDashboard();
   });
 
   socket.on('disconnect', () => {
-    S.connected = false;
-    renderDashboard();
+    S.connected = false; renderDashboard();
     if (S.status === 'chatting') toast('Connection lost — reconnecting…', 'err');
   });
 
@@ -576,28 +771,32 @@ function connectSocket() {
     S.user.displayName = data.displayName;
     S.user.gender = data.gender;
     S.user.matchGender = data.matchGender;
+    S.user.avatarColor = data.avatarColor || S.user.avatarColor;
+    S.user.avatarEmoji = data.avatarEmoji || S.user.avatarEmoji;
     renderDashboard();
     if (S.status === 'waiting') socket.emit('match:find');
   });
 
   socket.on('session:replaced', () => {
     toast('This account is open in another tab. Disconnecting here.', 'err');
+    cleanupRecording();
     S.token = null; S.user = null; S.chat = null; S.messages = []; S.status = 'idle';
-    pendingAttachment = null;
-    localStorage.removeItem(TOKEN_KEY);
-    render();
+    pendingAttachment = null; S.replyTo = null; S.editing = null;
+    localStorage.removeItem(TOKEN_KEY); render();
   });
 
   socket.on('session:revoked', (data) => {
     toast(data?.reason === 'suspended' ? 'Account suspended.' : 'Session ended.', 'err');
+    cleanupRecording();
     S.token = null; S.user = null; S.chat = null; S.messages = []; S.status = 'idle';
-    pendingAttachment = null;
-    localStorage.removeItem(TOKEN_KEY);
-    render();
+    pendingAttachment = null; S.replyTo = null; S.editing = null;
+    localStorage.removeItem(TOKEN_KEY); render();
   });
 
   socket.on('profile:updated', (data) => {
     S.user.displayName = data.displayName;
+    S.user.avatarColor = data.avatarColor;
+    S.user.avatarEmoji = data.avatarEmoji;
     renderDashboard();
     if (S.chat) renderChatHeader();
   });
@@ -613,8 +812,25 @@ function connectSocket() {
     if (S.messages.some((m) => m.id === msg.id)) return;
     S.messages.push({ ...msg, pending: false });
     renderMessages();
-    if (!msg.self && (msg.type === 'text' || msg.type === 'image' || msg.type === 'file')) {
-      socket.emit('msg:read', { chatId: S.chat.chatId, ids: [msg.id] });
+
+    if (!msg.self) {
+      // Sound + notification + read receipt for incoming
+      if (msg.type === 'text' || msg.type === 'image' || msg.type === 'file' || msg.type === 'audio') {
+        playChime('received');
+        const peer = S.chat.members.find((m) => !m.self);
+        const preview =
+          msg.type === 'image' ? '📷 Image' :
+          msg.type === 'file' ? '📎 File' :
+          msg.type === 'audio' ? '🎤 Voice message' :
+          msg.text;
+        if (!S.notifiedIds.has(msg.id)) {
+          S.notifiedIds.add(msg.id);
+          maybeNotify(peer?.name || 'New message', preview, `veil-${S.chat.chatId}`);
+        }
+        socket.emit('msg:read', { chatId: S.chat.chatId, ids: [msg.id] });
+      }
+    } else {
+      playChime('sent');
     }
   });
 
@@ -629,6 +845,51 @@ function connectSocket() {
   socket.on('msg:status', (data) => {
     if (!S.chat || data.chatId !== S.chat.chatId) return;
     S.messages = S.messages.map((m) => data.ids.includes(m.id) ? { ...m, status: data.status } : m);
+    renderMessages();
+  });
+
+  socket.on('chat:reaction', (data) => {
+    if (!S.chat || data.chatId !== S.chat.chatId) return;
+    const msg = S.messages.find((m) => m.id === data.messageId);
+    if (!msg) return;
+    if (!msg.reactions) msg.reactions = [];
+    const existing = msg.reactions.find((r) => r.emoji === data.emoji);
+    if (data.added) {
+      if (existing) {
+        existing.count++;
+        if (data.userId === S.user.id) existing.mine = true;
+      } else {
+        msg.reactions.push({ emoji: data.emoji, count: 1, mine: data.userId === S.user.id });
+      }
+    } else {
+      if (existing) {
+        existing.count--;
+        if (data.userId === S.user.id) existing.mine = false;
+        if (existing.count <= 0) msg.reactions = msg.reactions.filter((r) => r !== existing);
+      }
+    }
+    msg.reactions.sort((a, b) => b.count - a.count);
+    renderMessages();
+  });
+
+  socket.on('chat:edit', (data) => {
+    if (!S.chat || data.chatId !== S.chat.chatId) return;
+    const msg = S.messages.find((m) => m.id === data.messageId);
+    if (!msg) return;
+    msg.text = data.text;
+    msg.edited = data.editedAt;
+    renderMessages();
+  });
+
+  socket.on('chat:delete', (data) => {
+    if (!S.chat || data.chatId !== S.chat.chatId) return;
+    const msg = S.messages.find((m) => m.id === data.messageId);
+    if (!msg) return;
+    msg.deleted = true;
+    msg.text = '';
+    msg.type = 'deleted';
+    msg.meta = null;
+    msg.reactions = [];
     renderMessages();
   });
 
@@ -670,15 +931,21 @@ function connectSocket() {
       peer_left: 'The other user left', empty: 'Chat ended',
     };
     toast(messages[data.reason] || 'Chat ended', 'info');
+    cleanupRecording();
+    closeSearch();
     S.chat = null; S.messages = []; S.typing = {}; S.status = 'idle';
-    pendingAttachment = null; renderAttachmentPreview();
+    pendingAttachment = null; S.replyTo = null; S.editing = null;
+    renderAttachmentPreview(); renderReplyBar(); renderEditBar();
     S.chatsThisSession++;
     render();
   });
 
   socket.on('chat:left', () => {
+    cleanupRecording();
+    closeSearch();
     S.chat = null; S.messages = []; S.typing = {}; S.status = 'idle';
-    pendingAttachment = null; renderAttachmentPreview();
+    pendingAttachment = null; S.replyTo = null; S.editing = null;
+    renderAttachmentPreview(); renderReplyBar(); renderEditBar();
     S.chatsThisSession++;
     render();
   });
@@ -690,6 +957,7 @@ function connectSocket() {
     const known = {
       rate_limited: 'Slow down a bit.',
       not_in_chat: 'That chat is no longer active.',
+      invalid_message: data.message || 'Message error.',
       invalid_report: data.message || 'Invalid report.',
       block_failed: data.message || 'Could not block.',
       attachment_too_large: 'Attachment too large.',
@@ -708,17 +976,19 @@ function enterChat(data) {
   S.messages = data.messages.map((m) => ({ ...m, pending: false }));
   S.status = 'chatting';
   S.typing = {};
-  pendingAttachment = null; renderAttachmentPreview();
+  pendingAttachment = null; S.replyTo = null; S.editing = null;
+  renderAttachmentPreview(); renderReplyBar(); renderEditBar();
   Object.keys(typingTimers).forEach((k) => { clearTimeout(typingTimers[k]); delete typingTimers[k]; });
+  ensureNotificationPermission();
   render();
 }
 
 function renderChatHeader() {
   if (!S.chat) return;
-  const peers = S.chat.members.filter((m) => !m.self);
-  const peer = peers[0];
+  const peer = S.chat.members.find((m) => !m.self);
   $('peer-name').textContent = peer?.name || 'Stranger';
-  $('peer-avatar').textContent = (peer?.name || '?')[0].toUpperCase();
+  $('peer-avatar').textContent = peer?.avatarEmoji || (peer?.name || '?')[0].toUpperCase();
+  $('peer-avatar').style.background = ((peer?.avatarColor || '#7c5cff') + '55');
   $('peer-dot').className = peer?.online ? 'w-2 h-2 rounded-full bg-emerald-400' : 'w-2 h-2 rounded-full bg-slate-500';
   $('peer-status').textContent = peer?.online ? 'Online' : 'Offline';
 }
@@ -731,6 +1001,7 @@ function renderMessages() {
   for (const m of S.messages) {
     const wrap = document.createElement('div');
     wrap.className = 'flex ' + (m.type === 'system' ? 'justify-center' : (m.self ? 'justify-end' : 'justify-start'));
+    wrap.dataset.msgId = m.id || m.clientId || '';
 
     if (m.type === 'system') {
       wrap.innerHTML = `<div class="text-xs text-slate-500 italic px-3 py-1">${esc(m.text)}</div>`;
@@ -738,67 +1009,65 @@ function renderMessages() {
       continue;
     }
 
-    /* Determine effective message type. We trust `m.type` first, but fall
-       back to sniffing a data: URL in `text` in case the server dropped the
-       type field. */
+    /* Deleted placeholder */
+    if (m.deleted) {
+      wrap.innerHTML = `<div class="text-xs text-slate-500 italic px-3 py-1.5 rounded-full bg-white/5 border border-white/5">Message deleted</div>`;
+      container.appendChild(wrap);
+      continue;
+    }
+
+    /* Determine effective type */
     const rawText = typeof m.text === 'string' ? m.text : '';
     const isDataUrl = rawText.startsWith('data:');
     let effType = m.type || 'text';
     if (effType === 'text' && isDataUrl) {
-      effType = rawText.startsWith('data:image/') ? 'image' : 'file';
+      effType = rawText.startsWith('data:image/') ? 'image'
+             : rawText.startsWith('data:audio/') ? 'audio'
+             : 'file';
     }
-    const isAttachment = (effType === 'image' || effType === 'file') && isDataUrl;
+    const isAttachment = (effType === 'image' || effType === 'file' || effType === 'audio') && isDataUrl;
 
     const bubble = document.createElement('div');
-    bubble.className = 'max-w-[80%] md:max-w-[60%] rounded-2xl px-4 py-2 animate-fade-in ' +
+    bubble.className = 'relative max-w-[80%] md:max-w-[60%] rounded-2xl px-4 py-2 animate-fade-in ' +
       (m.self ? 'bg-accent text-white rounded-br-md' : 'bg-ink-800 border border-white/10 rounded-bl-md');
+    bubble.dataset.msgId = m.id || m.clientId || '';
 
+    /* Reply quote */
+    if (m.replyTo) {
+      const q = document.createElement('div');
+      q.className = 'mb-2 pl-2 border-l-2 text-xs ' + (m.self ? 'border-white/40 text-white/80' : 'border-accent/60 text-slate-400');
+      q.innerHTML = `<div class="font-medium opacity-90">${esc(m.replyTo.author)}</div><div class="opacity-75 truncate">${esc(m.replyTo.preview)}</div>`;
+      bubble.appendChild(q);
+    }
+
+    /* Content */
     if (isAttachment && effType === 'image') {
       bubble.classList.add('msg-image');
       const a = document.createElement('a');
       a.href = rawText; a.target = '_blank'; a.rel = 'noopener noreferrer';
       const img = document.createElement('img');
-      img.src = rawText;
-      img.alt = m.meta?.name || 'image';
-      img.loading = 'lazy';
+      img.src = rawText; img.alt = m.meta?.name || 'image'; img.loading = 'lazy';
       img.style.maxHeight = '320px';
-      a.appendChild(img);
-      bubble.appendChild(a);
-      if (m.meta?.caption) {
-        const cap = document.createElement('div');
-        cap.className = 'text-sm mt-2 whitespace-pre-wrap break-words';
-        cap.textContent = m.meta.caption;
-        bubble.appendChild(cap);
-      }
+      a.appendChild(img); bubble.appendChild(a);
     } else if (isAttachment && effType === 'file') {
       bubble.classList.add('msg-file');
       const a = document.createElement('a');
-      a.href = rawText;
-      a.download = m.meta?.name || 'download';
+      a.href = rawText; a.download = m.meta?.name || 'download';
       a.className = 'flex items-center gap-2 min-w-0';
-      const icon = document.createElement('div');
-      icon.className = 'w-10 h-10 rounded-lg grid place-items-center text-lg flex-shrink-0 ' +
-        (m.self ? 'bg-white/20' : 'bg-white/10');
-      icon.textContent = '📎';
-      const info = document.createElement('div');
-      info.className = 'min-w-0';
-      const nameEl = document.createElement('div');
-      nameEl.className = 'text-sm truncate';
-      nameEl.textContent = m.meta?.name || 'file';
-      const sizeEl = document.createElement('div');
-      sizeEl.className = 'text-xs opacity-70';
-      sizeEl.textContent = fmtBytes(m.meta?.size || 0);
-      info.appendChild(nameEl);
-      info.appendChild(sizeEl);
-      a.appendChild(icon);
-      a.appendChild(info);
+      a.innerHTML = `<div class="w-10 h-10 rounded-lg grid place-items-center text-lg flex-shrink-0 ${m.self ? 'bg-white/20' : 'bg-white/10'}">📎</div>
+        <div class="min-w-0"><div class="text-sm truncate">${esc(m.meta?.name || 'file')}</div>
+        <div class="text-xs opacity-70">${esc(fmtBytes(m.meta?.size || 0))}</div></div>`;
       bubble.appendChild(a);
-      if (m.meta?.caption) {
-        const cap = document.createElement('div');
-        cap.className = 'text-sm mt-2 whitespace-pre-wrap break-words';
-        cap.textContent = m.meta.caption;
-        bubble.appendChild(cap);
-      }
+    } else if (isAttachment && effType === 'audio') {
+      const audio = document.createElement('audio');
+      audio.src = rawText; audio.controls = true;
+      audio.style.maxWidth = '260px';
+      audio.style.height = '36px';
+      bubble.appendChild(audio);
+      const meta = document.createElement('div');
+      meta.className = 'text-xs opacity-70 mt-1';
+      meta.textContent = `Voice message · ${fmtDuration(m.meta?.duration || 0)}`;
+      bubble.appendChild(meta);
     } else {
       const text = document.createElement('div');
       text.className = 'text-sm whitespace-pre-wrap break-words';
@@ -806,10 +1075,23 @@ function renderMessages() {
       bubble.appendChild(text);
     }
 
-    /* Meta row: time + ticks + pending */
+    /* Caption for attachments */
+    if (isAttachment && m.meta?.caption) {
+      const cap = document.createElement('div');
+      cap.className = 'text-sm mt-2 whitespace-pre-wrap break-words';
+      cap.textContent = m.meta.caption;
+      bubble.appendChild(cap);
+    }
+
+    /* Meta row */
     const meta = document.createElement('div');
-    meta.className = 'text-[10px] mt-1 opacity-70 flex items-center gap-1 ' + (m.self ? 'justify-end' : '');
+    meta.className = 'text-[10px] mt-1 opacity-70 flex items-center gap-1 flex-wrap ' + (m.self ? 'justify-end' : '');
     meta.textContent = fmtTime(m.ts);
+    if (m.edited) {
+      const ed = document.createElement('span');
+      ed.textContent = '· edited'; ed.className = 'italic';
+      meta.appendChild(ed);
+    }
     if (m.self && m.status) {
       const tick = document.createElement('span');
       tick.textContent = m.status === 'read' ? '✓✓' : m.status === 'delivered' ? '✓' : '·';
@@ -822,6 +1104,52 @@ function renderMessages() {
       meta.appendChild(p);
     }
     bubble.appendChild(meta);
+
+    /* Reactions */
+    if (m.reactions && m.reactions.length) {
+      const rxRow = document.createElement('div');
+      rxRow.className = 'flex flex-wrap gap-1 mt-1 ' + (m.self ? 'justify-end' : '');
+      for (const r of m.reactions) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'text-xs px-2 py-0.5 rounded-full border transition ' +
+          (r.mine ? 'bg-accent/40 border-accent text-white' : 'bg-white/10 border-white/10 text-slate-200 hover:bg-white/20');
+        btn.textContent = `${r.emoji} ${r.count}`;
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          if (m.id && socket) socket.emit('msg:react', { chatId: S.chat.chatId, messageId: m.id, emoji: r.emoji });
+        });
+        rxRow.appendChild(btn);
+      }
+      bubble.appendChild(rxRow);
+    }
+
+    /* Interaction triggers — right-click or long-press */
+    if (m.id) {
+      bubble.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openMessageMenu(m, e.clientX, e.clientY);
+      });
+      // Long-press (touch)
+      let pressTimer = null;
+      let longPressed = false;
+      bubble.addEventListener('touchstart', (e) => {
+        longPressed = false;
+        const t = e.touches[0];
+        pressTimer = setTimeout(() => {
+          longPressed = true;
+          openMessageMenu(m, t.clientX, t.clientY);
+          if (navigator.vibrate) navigator.vibrate(20);
+        }, 500);
+      }, { passive: true });
+      bubble.addEventListener('touchend', (e) => {
+        clearTimeout(pressTimer);
+        if (longPressed) e.preventDefault();
+      });
+      bubble.addEventListener('touchmove', () => { clearTimeout(pressTimer); });
+    }
+
     wrap.appendChild(bubble);
     container.appendChild(wrap);
   }
@@ -829,6 +1157,9 @@ function renderMessages() {
   const el = $('messages');
   const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
   if (nearBottom) el.scrollTop = el.scrollHeight;
+
+  /* If search is open, re-apply highlights */
+  if (S.search.open && S.search.query) applySearchHighlights();
 }
 
 function renderTyping() {
@@ -840,11 +1171,244 @@ function renderTyping() {
 }
 
 /* ==================================================================== *
- *  ATTACHMENTS  (image + file send)
- *  NOTE: inputEl is declared once near the top of this script (DOM HELPERS).
+ *  MESSAGE ACTION MENU
  * ==================================================================== */
+function openMessageMenu(msg, x, y) {
+  const menu = $('msg-menu');
+  const isOwn = msg.self;
+  const canEdit = isOwn && msg.type === 'text' && !msg.deleted;
+  const canDelete = isOwn && !msg.deleted;
+  const canCopy = msg.type === 'text' && msg.text && !msg.deleted;
 
-/* ---- File reading / compression helpers ---- */
+  const quickReactions = QUICK_REACTIONS.map((e) =>
+    `<button type="button" data-emoji="${e}" class="w-9 h-9 text-xl hover:bg-white/10 rounded-lg transition">${e}</button>`
+  ).join('');
+
+  const actions = [];
+  actions.push(`<button type="button" data-action="reply" class="w-full text-left px-3 py-2 text-sm hover:bg-white/10 rounded-lg">↩️ Reply</button>`);
+  if (canCopy) actions.push(`<button type="button" data-action="copy" class="w-full text-left px-3 py-2 text-sm hover:bg-white/10 rounded-lg">📋 Copy</button>`);
+  if (canEdit) actions.push(`<button type="button" data-action="edit" class="w-full text-left px-3 py-2 text-sm hover:bg-white/10 rounded-lg">✏️ Edit</button>`);
+  if (canDelete) actions.push(`<button type="button" data-action="delete" class="w-full text-left px-3 py-2 text-sm text-red-300 hover:bg-red-500/20 rounded-lg">🗑️ Delete</button>`);
+
+  menu.innerHTML = `
+    <div class="card p-1.5 flex items-center gap-0.5 mb-1">${quickReactions}</div>
+    <div class="card p-1.5 space-y-0.5">${actions.join('')}</div>
+  `;
+
+  /* Position: try to keep inside viewport */
+  const menuW = 260, menuH = 180;
+  const px = Math.min(x, window.innerWidth - menuW - 10);
+  const py = Math.min(y, window.innerHeight - menuH - 10);
+  menu.style.left = `${Math.max(10, px)}px`;
+  menu.style.top = `${Math.max(10, py)}px`;
+
+  show('msg-menu');
+
+  /* Wire quick reactions */
+  menu.querySelectorAll('[data-emoji]').forEach((b) => {
+    b.addEventListener('click', () => {
+      socket.emit('msg:react', { chatId: S.chat.chatId, messageId: msg.id, emoji: b.dataset.emoji });
+      closeMessageMenu();
+    });
+  });
+
+  /* Wire actions */
+  menu.querySelectorAll('[data-action]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const a = b.dataset.action;
+      closeMessageMenu();
+      if (a === 'reply') startReply(msg);
+      else if (a === 'copy') { navigator.clipboard?.writeText(msg.text || '').then(() => toast('Copied', 'ok')).catch(() => {}); }
+      else if (a === 'edit') startEdit(msg);
+      else if (a === 'delete') confirmDelete(msg);
+    });
+  });
+
+  /* Close on outside click */
+  setTimeout(() => {
+    document.addEventListener('click', closeOnOutside, { once: true });
+  }, 0);
+}
+
+function closeOnOutside(ev) {
+  const menu = $('msg-menu');
+  if (menu.contains(ev.target)) return;
+  closeMessageMenu();
+}
+
+function closeMessageMenu() {
+  hide('msg-menu');
+  $('msg-menu').innerHTML = '';
+  document.removeEventListener('click', closeOnOutside);
+}
+
+/* ==================================================================== *
+ *  REPLY / EDIT
+ * ==================================================================== */
+function startReply(msg) {
+  let preview;
+  if (msg.type === 'image') preview = '[Image]';
+  else if (msg.type === 'file') preview = '[File]';
+  else if (msg.type === 'audio') preview = '[Voice message]';
+  else preview = (msg.text || '').slice(0, 100);
+
+  S.replyTo = { id: msg.id, author: msg.author, preview };
+  S.editing = null;
+  renderReplyBar();
+  renderEditBar();
+  inputEl.focus();
+}
+
+function renderReplyBar() {
+  if (!S.replyTo) { hide('reply-bar'); return; }
+  $('reply-author').textContent = S.replyTo.author;
+  $('reply-preview').textContent = S.replyTo.preview;
+  show('reply-bar');
+  updateSendButtonLabel();
+}
+
+$('reply-cancel').addEventListener('click', () => {
+  S.replyTo = null;
+  renderReplyBar();
+  updateSendButtonLabel();
+});
+
+function startEdit(msg) {
+  S.editing = { id: msg.id, originalText: msg.text };
+  S.replyTo = null;
+  inputEl.value = msg.text;
+  inputEl.style.height = 'auto';
+  inputEl.style.height = Math.min(inputEl.scrollHeight, 128) + 'px';
+  renderReplyBar();
+  renderEditBar();
+  inputEl.focus();
+  updateSendButtonLabel();
+}
+
+function renderEditBar() {
+  if (!S.editing) { hide('edit-bar'); return; }
+  $('edit-preview').textContent = S.editing.originalText.slice(0, 100);
+  show('edit-bar');
+  updateSendButtonLabel();
+}
+
+$('edit-cancel').addEventListener('click', () => {
+  S.editing = null;
+  inputEl.value = '';
+  inputEl.style.height = 'auto';
+  renderEditBar();
+  updateSendButtonLabel();
+});
+
+function updateSendButtonLabel() {
+  $('btn-send').textContent = S.editing ? 'Save' : 'Send';
+}
+
+function confirmDelete(msg) {
+  openModal({
+    title: 'Delete message?',
+    body: 'This will show "message deleted" to both sides. It cannot be undone.',
+    fields: '',
+    confirmText: 'Delete',
+    onConfirm: () => {
+      socket.emit('msg:delete', { chatId: S.chat.chatId, messageId: msg.id });
+      closeModal();
+    },
+  });
+  $('modal-confirm').className = 'btn-danger';
+}
+
+/* ==================================================================== *
+ *  SEARCH
+ * ==================================================================== */
+$('btn-search').addEventListener('click', () => {
+  if (S.search.open) closeSearch(); else openSearch();
+});
+
+function openSearch() {
+  S.search.open = true;
+  S.search.query = '';
+  S.search.results = [];
+  S.search.index = -1;
+  show('search-bar');
+  $('search-input').value = '';
+  $('search-count').textContent = '0/0';
+  $('search-input').focus();
+  renderMessages();
+}
+
+function closeSearch() {
+  S.search.open = false;
+  S.search.query = '';
+  S.search.results = [];
+  S.search.index = -1;
+  hide('search-bar');
+  renderMessages();
+}
+
+function runSearch() {
+  const q = $('search-input').value.trim().toLowerCase();
+  S.search.query = q;
+  if (!q) {
+    S.search.results = [];
+    S.search.index = -1;
+  } else {
+    S.search.results = S.messages
+      .filter((m) => (m.type === 'text' || m.type === 'image' || m.type === 'file' || m.type === 'audio') &&
+                     !m.deleted &&
+                     (m.text || '').toLowerCase().includes(q))
+      .map((m) => m.id || m.clientId);
+    S.search.index = S.search.results.length > 0 ? 0 : -1;
+  }
+  updateSearchCount();
+  renderMessages();
+}
+
+function updateSearchCount() {
+  const total = S.search.results.length;
+  const cur = S.search.index >= 0 ? S.search.index + 1 : 0;
+  $('search-count').textContent = `${cur}/${total}`;
+}
+
+function gotoSearchResult(delta) {
+  const total = S.search.results.length;
+  if (!total) return;
+  S.search.index = (S.search.index + delta + total) % total;
+  updateSearchCount();
+  renderMessages();
+  // Scroll current hit into view
+  const el = document.querySelector('mark.search-hit.current');
+  if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
+$('search-input').addEventListener('input', debounce(runSearch, 150));
+$('search-prev').addEventListener('click', () => gotoSearchResult(-1));
+$('search-next').addEventListener('click', () => gotoSearchResult(1));
+$('search-close').addEventListener('click', closeSearch);
+
+function debounce(fn, ms) {
+  let t;
+  return (...args) => {
+    clearTimeout(t);
+    t = setTimeout(() => fn(...args), ms);
+  };
+}
+
+function applySearchHighlights() {
+  if (!S.search.query) return;
+  const q = S.search.query;
+  const currentId = S.search.index >= 0 ? S.search.results[S.search.index] : null;
+  // Re-render is already done by caller; just highlight matching text nodes in bubbles
+  document.querySelectorAll('#messages [data-msg-id]').forEach((node) => {
+    const msgId = node.dataset.msgId;
+    if (msgId !== currentId) return;
+    node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
+}
+
+/* ==================================================================== *
+ *  ATTACHMENTS
+ * ==================================================================== */
 function readAsDataURL(file) {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
@@ -854,8 +1418,6 @@ function readAsDataURL(file) {
   });
 }
 
-/* Downscale + re-encode image via canvas. Falls back to raw file if the
-   browser can't decode the image. Returns { dataUrl, mime, size }. */
 function compressImage(file, maxDim, quality) {
   return readAsDataURL(file).then((dataUrl) => new Promise((resolve) => {
     const img = new Image();
@@ -868,13 +1430,10 @@ function compressImage(file, maxDim, quality) {
           height = Math.round(height * ratio);
         }
         const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
+        canvas.width = width; canvas.height = height;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, width, height);
-        // Keep PNG for images that likely have transparency; otherwise JPEG.
-        const outMime = (file.type === 'image/png' || file.type === 'image/gif')
-          ? 'image/png' : 'image/jpeg';
+        const outMime = (file.type === 'image/png' || file.type === 'image/gif') ? 'image/png' : 'image/jpeg';
         const outUrl = canvas.toDataURL(outMime, quality);
         const base64Part = outUrl.split(',')[1] || '';
         const size = Math.floor(base64Part.length * 3 / 4);
@@ -883,15 +1442,11 @@ function compressImage(file, maxDim, quality) {
         resolve({ dataUrl, mime: file.type, size: file.size });
       }
     };
-    img.onerror = () => {
-      // Couldn't decode — send the raw file anyway.
-      resolve({ dataUrl, mime: file.type, size: file.size });
-    };
+    img.onerror = () => resolve({ dataUrl, mime: file.type, size: file.size });
     img.src = dataUrl;
   }));
 }
 
-/* ---- Preview strip ---- */
 function renderAttachmentPreview() {
   const el = $('attachment-preview');
   el.innerHTML = '';
@@ -899,50 +1454,31 @@ function renderAttachmentPreview() {
   el.classList.remove('hidden');
 
   const { kind, dataUrl, name, size } = pendingAttachment;
-
   const thumb = document.createElement('div');
   thumb.className = 'w-12 h-12 rounded-lg overflow-hidden bg-ink-800 flex-shrink-0 grid place-items-center';
   if (kind === 'image') {
     const img = document.createElement('img');
-    img.src = dataUrl;
-    img.alt = name;
-    img.className = 'w-full h-full object-cover';
+    img.src = dataUrl; img.alt = name; img.className = 'w-full h-full object-cover';
     thumb.appendChild(img);
   } else {
     const s = document.createElement('span');
-    s.className = 'text-lg';
-    s.textContent = '📎';
+    s.className = 'text-lg'; s.textContent = '📎';
     thumb.appendChild(s);
   }
 
   const info = document.createElement('div');
   info.className = 'flex-1 min-w-0';
-  const nameEl = document.createElement('div');
-  nameEl.className = 'text-sm truncate';
-  nameEl.textContent = name;
-  const sizeEl = document.createElement('div');
-  sizeEl.className = 'text-xs text-slate-400';
-  sizeEl.textContent = fmtBytes(size);
-  info.appendChild(nameEl);
-  info.appendChild(sizeEl);
+  info.innerHTML = `<div class="text-sm truncate">${esc(name)}</div><div class="text-xs text-slate-400">${esc(fmtBytes(size))}</div>`;
 
   const remove = document.createElement('button');
   remove.type = 'button';
   remove.className = 'btn-ghost !px-2 !py-1 text-xs';
   remove.textContent = '✕';
-  remove.title = 'Remove attachment';
-  remove.addEventListener('click', () => {
-    pendingAttachment = null;
-    renderAttachmentPreview();
-    inputEl.focus();
-  });
+  remove.addEventListener('click', () => { pendingAttachment = null; renderAttachmentPreview(); inputEl.focus(); });
 
-  el.appendChild(thumb);
-  el.appendChild(info);
-  el.appendChild(remove);
+  el.appendChild(thumb); el.appendChild(info); el.appendChild(remove);
 }
 
-/* ---- Accept a File object (from picker, paste, or drag-drop) ---- */
 async function handleFileSelect(file) {
   if (!file) return;
   if (!S.chat) { toast('Join a chat first', 'err'); return; }
@@ -960,40 +1496,29 @@ async function handleFileSelect(file) {
     let dataUrl, mime, size, kind;
     if (isImage) {
       const out = await compressImage(file, IMAGE_MAX_DIM, IMAGE_QUALITY);
-      dataUrl = out.dataUrl;
-      mime = out.mime;
-      size = out.size;
-      kind = 'image';
+      dataUrl = out.dataUrl; mime = out.mime; size = out.size; kind = 'image';
     } else {
       dataUrl = await readAsDataURL(file);
       mime = file.type || 'application/octet-stream';
-      size = file.size;
-      kind = 'file';
+      size = file.size; kind = 'file';
     }
-    pendingAttachment = {
-      kind,
-      dataUrl,
-      mime,
-      size,
-      name: file.name || (kind === 'image' ? 'image' : 'file'),
-    };
+    pendingAttachment = { kind, dataUrl, mime, size, name: file.name || (kind === 'image' ? 'image' : 'file') };
     renderAttachmentPreview();
     inputEl.focus();
   } catch (err) {
-    console.error(err);
-    toast('Could not read file', 'err');
+    console.error(err); toast('Could not read file', 'err');
   }
 }
 
-/* ---- Composer: attach button + hidden input + paste + drag-drop ---- */
+/* ---- Attach UI ---- */
 $('btn-attach').addEventListener('click', () => $('file-input').click());
 $('file-input').addEventListener('change', (e) => {
   const file = e.target.files?.[0];
-  e.target.value = '';               // allow re-selecting the same file
+  e.target.value = '';
   if (file) handleFileSelect(file);
 });
 
-/* Paste an image directly into the textarea */
+/* Paste */
 inputEl.addEventListener('paste', (e) => {
   const items = e.clipboardData?.items || [];
   for (const item of items) {
@@ -1004,14 +1529,12 @@ inputEl.addEventListener('paste', (e) => {
   }
 });
 
-/* Drag-and-drop onto the chat screen */
+/* Drag & drop */
 const chatScreenEl = $('screen-chat');
 let dragCounter = 0;
 chatScreenEl.addEventListener('dragenter', (e) => {
   if (!e.dataTransfer?.types?.includes('Files')) return;
-  e.preventDefault();
-  dragCounter++;
-  chatScreenEl.classList.add('drop-active');
+  e.preventDefault(); dragCounter++; chatScreenEl.classList.add('drop-active');
 });
 chatScreenEl.addEventListener('dragover', (e) => {
   if (!e.dataTransfer?.types?.includes('Files')) return;
@@ -1023,12 +1546,125 @@ chatScreenEl.addEventListener('dragleave', () => {
 });
 chatScreenEl.addEventListener('drop', (e) => {
   if (!e.dataTransfer?.files?.length) return;
-  e.preventDefault();
-  dragCounter = 0;
+  e.preventDefault(); dragCounter = 0;
   chatScreenEl.classList.remove('drop-active');
   const file = e.dataTransfer.files[0];
   if (file) handleFileSelect(file);
 });
+
+/* ==================================================================== *
+ *  VOICE MESSAGES
+ * ==================================================================== */
+$('btn-voice').addEventListener('click', startVoiceRecording);
+
+async function startVoiceRecording() {
+  if (!S.chat) { toast('Join a chat first', 'err'); return; }
+  if (S.recording) return;
+
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    toast('Voice recording is not supported in this browser', 'err');
+    return;
+  }
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const preferred = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+    const mimeType = preferred.find((t) => MediaRecorder.isTypeSupported(t));
+    const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+
+    const chunks = [];
+    recorder.ondataavailable = (ev) => { if (ev.data.size > 0) chunks.push(ev.data); };
+    recorder.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      if (S.recording?.cancelled) { S.recording = null; return; }
+      const duration = (Date.now() - S.recording.startTime) / 1000;
+      const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+      S.recording = null;
+      finalizeVoiceBlob(blob, duration);
+    };
+
+    S.recording = {
+      recorder, stream, chunks,
+      startTime: Date.now(),
+      timerId: null,
+      cancelled: false,
+    };
+    recorder.start();
+    playChime('record');
+
+    /* UI */
+    hide('composer');
+    show('voice-bar');
+    $('voice-timer').textContent = '0:00';
+    S.recording.timerId = setInterval(() => {
+      const elapsed = (Date.now() - S.recording.startTime) / 1000;
+      $('voice-timer').textContent = fmtDuration(elapsed);
+      if (elapsed >= MAX_VOICE_SECONDS) {
+        stopVoiceRecording(false);
+      }
+    }, 200);
+
+  } catch (err) {
+    console.error(err);
+    toast('Microphone access denied', 'err');
+  }
+}
+
+$('voice-cancel').addEventListener('click', () => stopVoiceRecording(true));
+$('voice-send').addEventListener('click', () => stopVoiceRecording(false));
+
+function stopVoiceRecording(cancel) {
+  if (!S.recording) return;
+  S.recording.cancelled = cancel;
+  clearInterval(S.recording.timerId);
+  try { S.recording.recorder.stop(); } catch {}
+  hide('voice-bar');
+  show('composer');
+}
+
+function cleanupRecording() {
+  if (!S.recording) return;
+  clearInterval(S.recording.timerId);
+  S.recording.cancelled = true;
+  try { S.recording.recorder.stop(); } catch {}
+  try { S.recording.stream.getTracks().forEach((t) => t.stop()); } catch {}
+  S.recording = null;
+  hide('voice-bar');
+  show('composer');
+}
+
+async function finalizeVoiceBlob(blob, duration) {
+  if (blob.size > MAX_AUDIO_BYTES) {
+    toast(`Voice message too large (max ${fmtBytes(MAX_AUDIO_BYTES)})`, 'err');
+    return;
+  }
+  try {
+    const dataUrl = await readAsDataURL(blob);
+    const base64Part = dataUrl.split(',')[1] || '';
+    const size = Math.floor(base64Part.length * 3 / 4);
+    const mime = blob.type || 'audio/webm';
+
+    const clientId = 'c_' + Math.random().toString(36).slice(2) + Date.now();
+    const meta = { name: 'voice-message', size, mime, duration: Math.round(duration * 100) / 100 };
+    const msg = {
+      id: null, clientId, chatId: S.chat.chatId, author: S.user.displayName, self: true,
+      text: dataUrl, type: 'audio', meta,
+      ts: Date.now(), status: 'sent', pending: true, reactions: [],
+    };
+    S.messages.push(msg);
+    renderMessages();
+    socket.emit('msg:send', {
+      chatId: S.chat.chatId,
+      text: dataUrl,
+      type: 'audio',
+      meta,
+      clientId,
+    });
+  } catch (err) {
+    console.error(err);
+    toast('Could not process voice message', 'err');
+  }
+}
 
 /* ==================================================================== *
  *  ACTIONS
@@ -1037,7 +1673,6 @@ $('btn-find').addEventListener('click', () => socket.emit('match:find'));
 $('btn-cancel-search').addEventListener('click', () => socket.emit('match:cancel'));
 $('btn-next').addEventListener('click', () => { if (S.chat) S.chatsThisSession++; socket.emit('match:next'); });
 $('btn-end').addEventListener('click', () => { if (S.chat) S.chatsThisSession++; socket.emit('chat:leave'); });
-
 $('btn-block').addEventListener('click', () => {
   if (!S.chat) return;
   socket.emit('user:block', { chatId: S.chat.chatId });
@@ -1060,34 +1695,67 @@ $('btn-report').addEventListener('click', () => {
       closeModal();
     },
   });
+  $('modal-confirm').className = 'btn-primary';
 });
 
+/* ---- Emoji picker with categories ---- */
 $('btn-emoji').addEventListener('click', () => {
-  const input = $('input');
   const picker = document.createElement('div');
-  picker.className = 'fixed bottom-20 left-4 md:left-auto md:right-4 card p-2 grid grid-cols-6 gap-1 z-50';
-  for (const e of EMOJIS) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'w-9 h-9 text-xl hover:bg-white/10 rounded-lg';
-    b.textContent = e;
-    b.addEventListener('click', () => {
-      const start = input.selectionStart ?? input.value.length;
-      const end = input.selectionEnd ?? input.value.length;
-      input.value = input.value.slice(0, start) + e + input.value.slice(end);
-      input.selectionStart = input.selectionEnd = start + e.length;
-      picker.remove();
-      input.focus();
-    });
-    picker.appendChild(b);
-  }
+  picker.className = 'fixed bottom-20 left-4 md:left-auto md:right-4 card p-2 z-50 w-[320px] max-w-[calc(100vw-2rem)]';
+  const categories = Object.keys(EMOJI_CATEGORIES);
+  picker.innerHTML = `
+    <div class="flex items-center gap-1 mb-2 border-b border-white/10 pb-2 overflow-x-auto scrollbar-thin">
+      ${categories.map((c, i) => `<button type="button" data-cat="${c}" class="px-2 py-1 rounded text-xs whitespace-nowrap ${i === 0 ? 'bg-accent/30 text-white' : 'text-slate-400 hover:bg-white/10'}">${c}</button>`).join('')}
+    </div>
+    <div class="grid grid-cols-8 gap-1 max-h-64 overflow-y-auto scrollbar-thin" id="emoji-grid"></div>
+  `;
+
   document.body.appendChild(picker);
-  const close = (ev) => { if (!picker.contains(ev.target)) { picker.remove(); document.removeEventListener('click', close); } };
+  const grid = picker.querySelector('#emoji-grid');
+
+  function renderCategory(cat) {
+    grid.innerHTML = '';
+    for (const e of EMOJI_CATEGORIES[cat]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'w-9 h-9 text-xl hover:bg-white/10 rounded-lg transition';
+      b.textContent = e;
+      b.addEventListener('click', () => {
+        const start = inputEl.selectionStart ?? inputEl.value.length;
+        const end = inputEl.selectionEnd ?? inputEl.value.length;
+        inputEl.value = inputEl.value.slice(0, start) + e + inputEl.value.slice(end);
+        inputEl.selectionStart = inputEl.selectionEnd = start + e.length;
+        picker.remove();
+        inputEl.focus();
+      });
+      grid.appendChild(b);
+    }
+  }
+
+  picker.querySelectorAll('[data-cat]').forEach((b) => {
+    b.addEventListener('click', () => {
+      picker.querySelectorAll('[data-cat]').forEach((x) => {
+        x.className = 'px-2 py-1 rounded text-xs whitespace-nowrap text-slate-400 hover:bg-white/10';
+      });
+      b.className = 'px-2 py-1 rounded text-xs whitespace-nowrap bg-accent/30 text-white';
+      renderCategory(b.dataset.cat);
+    });
+  });
+
+  renderCategory(categories[0]);
+
+  const close = (ev) => {
+    if (!picker.contains(ev.target) && ev.target !== $('btn-emoji')) {
+      picker.remove();
+      document.removeEventListener('click', close);
+    }
+  };
   setTimeout(() => document.addEventListener('click', close), 0);
 });
 
-/* ---------------- Composer ---------------- */
-/* Note: inputEl is already declared near the top (DOM HELPERS section). */
+/* ==================================================================== *
+ *  COMPOSER
+ * ==================================================================== */
 let typingTimeout = null;
 inputEl.addEventListener('input', () => {
   if (!S.chat) return;
@@ -1101,51 +1769,75 @@ inputEl.addEventListener('input', () => {
 });
 inputEl.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  if (e.key === 'Escape') {
+    if (S.editing) { $('edit-cancel').click(); }
+    else if (S.replyTo) { $('reply-cancel').click(); }
+  }
 });
 $('composer').addEventListener('submit', (e) => { e.preventDefault(); sendMessage(); });
 
 function sendMessage() {
   if (!S.chat) return;
+
+  /* Editing */
+  if (S.editing) {
+    const text = inputEl.value.trim();
+    if (!text) return;
+    if (text === S.editing.originalText) { $('edit-cancel').click(); return; }
+    socket.emit('msg:edit', { chatId: S.chat.chatId, messageId: S.editing.id, text });
+    // Optimistic update
+    const msg = S.messages.find((m) => m.id === S.editing.id);
+    if (msg) { msg.text = text; msg.edited = Date.now(); renderMessages(); }
+    S.editing = null;
+    inputEl.value = '';
+    inputEl.style.height = 'auto';
+    renderEditBar();
+    updateSendButtonLabel();
+    inputEl.focus();
+    return;
+  }
+
   const caption = inputEl.value.trim();
   const att = pendingAttachment;
   if (!caption && !att) return;
 
   const clientId = 'c_' + Math.random().toString(36).slice(2) + Date.now();
-  let msg;
+  const replyTo = S.replyTo;
 
   if (att) {
-    // Message carries the attachment (data URL in `text`, metadata in `meta`).
     const meta = { name: att.name, size: att.size, mime: att.mime };
     if (caption) meta.caption = caption;
-    msg = {
+    const msg = {
       id: null, clientId, chatId: S.chat.chatId, author: S.user.displayName, self: true,
       text: att.dataUrl, type: att.kind, meta,
-      ts: Date.now(), status: 'sent', pending: true,
+      ts: Date.now(), status: 'sent', pending: true, reactions: [],
     };
+    if (replyTo) msg.replyTo = replyTo;
     S.messages.push(msg);
     renderMessages();
-    socket.emit('msg:send', {
-      chatId: S.chat.chatId,
-      text: att.dataUrl,
-      type: att.kind,
-      meta,
-      clientId,
-    });
+    const payload = { chatId: S.chat.chatId, text: att.dataUrl, type: att.kind, meta, clientId };
+    if (replyTo) payload.replyTo = replyTo.id;
+    socket.emit('msg:send', payload);
     pendingAttachment = null;
     renderAttachmentPreview();
   } else {
-    msg = {
+    const msg = {
       id: null, clientId, chatId: S.chat.chatId, author: S.user.displayName, self: true,
-      text: caption, ts: Date.now(), type: 'text', status: 'sent', pending: true,
+      text: caption, ts: Date.now(), type: 'text', status: 'sent', pending: true, reactions: [],
     };
+    if (replyTo) msg.replyTo = replyTo;
     S.messages.push(msg);
     renderMessages();
-    socket.emit('msg:send', { chatId: S.chat.chatId, text: caption, clientId });
+    const payload = { chatId: S.chat.chatId, text: caption, clientId };
+    if (replyTo) payload.replyTo = replyTo.id;
+    socket.emit('msg:send', payload);
   }
 
   socket.emit('typing', { chatId: S.chat.chatId, isTyping: false });
   inputEl.value = '';
   inputEl.style.height = 'auto';
+  S.replyTo = null;
+  renderReplyBar();
   inputEl.focus();
 }
 
@@ -1158,6 +1850,7 @@ function openModal({ title, body, fields, confirmText = 'Confirm', onConfirm }) 
   $('modal-body').textContent = body || '';
   $('modal-fields').innerHTML = fields || '';
   $('modal-confirm').textContent = confirmText;
+  $('modal-confirm').className = 'btn-primary';
   modalOnConfirm = onConfirm;
   show('modal');
   $('modal-fields').querySelector('input, textarea')?.focus();
@@ -1165,7 +1858,32 @@ function openModal({ title, body, fields, confirmText = 'Confirm', onConfirm }) 
 function closeModal() { hide('modal'); $('modal-fields').innerHTML = ''; modalOnConfirm = null; }
 $('modal-cancel').addEventListener('click', closeModal);
 $('modal-confirm').addEventListener('click', () => modalOnConfirm?.());
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (!$('modal').classList.contains('hidden')) closeModal();
+    else if (!$('msg-menu').classList.contains('hidden')) closeMessageMenu();
+  }
+});
+
+/* Close message menu on scroll */
+$('messages').addEventListener('scroll', closeMessageMenu, { passive: true });
+window.addEventListener('resize', closeMessageMenu);
+
+/* ==================================================================== *
+ *  KEYBOARD SHORTCUTS
+ * ==================================================================== */
+document.addEventListener('keydown', (e) => {
+  if (S.status !== 'chatting') return;
+  // Ctrl/Cmd + F → search
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+    e.preventDefault();
+    openSearch();
+  }
+  // Escape → close search
+  if (e.key === 'Escape' && S.search.open) {
+    closeSearch();
+  }
+});
 
 /* ==================================================================== *
  *  ADMIN
@@ -1208,6 +1926,10 @@ function renderAdminStats(s) {
     ['Waiting female', s.live.waitingFemale],
     ['Active chats', s.live.activeChats],
     ['Messages in memory', s.live.messagesInMemory],
+    ['Attachments in memory', s.live.attachmentsInMemory || 0],
+    ['Reactions', s.counters.reactions || 0],
+    ['Edits', s.counters.edits || 0],
+    ['Deletes', s.counters.deletes || 0],
     ['Suspended accounts', s.registrations.suspended],
     ['Total reports', s.counters.reports],
     ['Total blocks', s.counters.blocks],
@@ -1263,6 +1985,7 @@ function renderAdminUsers(users) {
   }
   $('admin-users').innerHTML = users.map((u) => `
     <div class="p-4 border-b border-white/5 last:border-0 flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl grid place-items-center text-lg flex-shrink-0" style="background:${(u.avatar_color || '#7c5cff')}33;color:${u.avatar_color || '#7c5cff'}">${esc(u.avatar_emoji || '😀')}</div>
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2">
           <span class="font-medium truncate">${esc(u.display_name)}</span>
@@ -1311,7 +2034,6 @@ async function boot() {
     return;
   }
 
-  // Try to restore session from stored token
   if (S.token) {
     try {
       const res = await fetch(`${API_URL}/auth/me`, {
@@ -1324,7 +2046,7 @@ async function boot() {
         render();
         return;
       }
-    } catch { /* ignore */ }
+    } catch {}
     S.token = null;
     localStorage.removeItem(TOKEN_KEY);
   }
@@ -1332,7 +2054,6 @@ async function boot() {
   render();
 }
 
-// Periodic client-side purge of messages older than the retention window
 setInterval(() => {
   if (!S.chat || !S.chat.retentionMinutes) return;
   const cutoff = Date.now() - S.chat.retentionMinutes * 60_000;
