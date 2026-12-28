@@ -4,13 +4,8 @@
  *
  * Run:  npm start   (or: node server.js)
  *
- * Deploy:
- *   Frontend (index.html + config.js) → Cloudflare Workers / Pages (static)
- *   This backend (server.js)          → Render / Railway / Fly.io / VPS (Node)
- *
- * /config.js is generated here from PUBLIC_API_URL in .env when this server
- * also serves the page (Option A). When the page is served from Cloudflare,
- * the static config.js file wins instead.
+ * This process also serves index.html from the directory it is started in,
+ * so the frontend and API share one origin. No config.js, no window.__API_URL__.
  *
  * ── v2 message schema ──────────────────────────────────────────────────────
  *   {
@@ -45,7 +40,6 @@ const config = {
   nodeEnv: process.env.NODE_ENV || 'development',
   clientOrigins: (process.env.CLIENT_ORIGINS || 'http://localhost:4000,http://localhost:5173')
     .split(',').map((s) => s.trim()).filter(Boolean),
-  publicApiUrl: (process.env.PUBLIC_API_URL || '').trim().replace(/\/$/, ''),
   adminToken: process.env.ADMIN_TOKEN || '',
   jwtSecret: process.env.JWT_SECRET || randomBytes(32).toString('hex'),
   jwtExpiry: process.env.JWT_EXPIRES_IN || '7d',
@@ -426,20 +420,13 @@ app.use((req, res, next) => {
   next();
 });
 
-/* Runtime config injected into the page when this server also serves
- * index.html. On Cloudflare, the static config.js file wins instead. */
-app.get('/config.js', (req, res) => {
-  res.type('application/javascript');
-  res.setHeader('Cache-Control', 'no-store, max-age=0');
-  res.send(`window.__API_URL__ = ${JSON.stringify(config.publicApiUrl)};\n`);
-});
-
 app.get('/health', (req, res) => {
   res.json({ ok: true, db: dbEnabled, uptime: Math.floor(process.uptime()) });
 });
 
-/* Static frontend (only relevant if you also serve the page from here).
- * Blocks server-side files from being downloaded. */
+/* ---- Static frontend (index.html lives next to server.js) ----
+ * Serves the current directory but blocks files that must never be
+ * downloadable: server.js, package.json, node_modules, .git, .env. */
 const STATIC_DENY =
   /^\/(?:server\.js|package(?:-lock)?\.json|\.env(?:\..*)?|node_modules(?:\/|$)|\.git(?:\/|$))/i;
 
@@ -1060,7 +1047,7 @@ IO.on('connection', (socket) => {
     leaveChat(userId, 'left');
   });
 
-  /* ---- Messages ---- */
+  /* ---- Messages (text + attachments + reply) ---- */
   socket.on('msg:send', (payload) => {
     const rawType = String(payload?.type || 'text').toLowerCase();
     const isAttachment = rawType === 'image' || rawType === 'file' || rawType === 'audio';
@@ -1076,6 +1063,7 @@ IO.on('connection', (socket) => {
     const chat = chats.get(chatId);
     if (!chat || !chat.memberIds.includes(userId)) return fail(socket, 'not_in_chat');
 
+    /* --- Validate reply target --- */
     let replyTo = null;
     if (payload?.replyTo) {
       const target = chat.messages.find((m) => m.id === payload.replyTo);
@@ -1085,10 +1073,15 @@ IO.on('connection', (socket) => {
         else if (target.type === 'file') preview = '[File]';
         else if (target.type === 'audio') preview = '[Voice message]';
         else preview = (target.text || '').slice(0, 100);
-        replyTo = { id: target.id, author: target.author, preview };
+        replyTo = {
+          id: target.id,
+          author: target.author,
+          preview,
+        };
       }
     }
 
+    /* --- Build message --- */
     let type = 'text';
     let text = '';
     let meta = null;
@@ -1144,6 +1137,7 @@ IO.on('connection', (socket) => {
       if (!text) return;
     }
 
+    /* --- Persist --- */
     const msg = {
       id: randomUUID(), chatId, fromUserId: userId, author: session.displayName,
       text, ts: Date.now(), type,
@@ -1159,6 +1153,7 @@ IO.on('connection', (socket) => {
     chat.lastActivity = Date.now();
     runtime.messages++;
 
+    /* --- Deliver --- */
     let deliveredCount = 0;
     for (const peerId of chat.memberIds) {
       if (peerId === userId) continue;
@@ -1180,6 +1175,7 @@ IO.on('connection', (socket) => {
     });
   });
 
+  /* ---- Reactions ---- */
   socket.on('msg:react', (payload) => {
     if (!allow('event')) return;
     const chatId = String(payload?.chatId || '');
@@ -1198,19 +1194,26 @@ IO.on('connection', (socket) => {
 
     const idx = msg.reactions[emoji].indexOf(userId);
     let added;
-    if (idx >= 0) { msg.reactions[emoji].splice(idx, 1); added = false; }
-    else { msg.reactions[emoji].push(userId); added = true; }
+    if (idx >= 0) {
+      msg.reactions[emoji].splice(idx, 1);
+      added = false;
+    } else {
+      msg.reactions[emoji].push(userId);
+      added = true;
+    }
     if (msg.reactions[emoji].length === 0) delete msg.reactions[emoji];
     runtime.reactions++;
 
     for (const id of chat.memberIds) {
       emitToUser(id, 'chat:reaction', {
         chatId, messageId, emoji, userId,
-        displayName: session.displayName, added,
+        displayName: session.displayName,
+        added,
       });
     }
   });
 
+  /* ---- Edit ---- */
   socket.on('msg:edit', (payload) => {
     if (!allow('event')) return;
     const chatId = String(payload?.chatId || '');
@@ -1236,6 +1239,7 @@ IO.on('connection', (socket) => {
     }
   });
 
+  /* ---- Delete ---- */
   socket.on('msg:delete', (payload) => {
     if (!allow('event')) return;
     const chatId = String(payload?.chatId || '');
@@ -1259,6 +1263,7 @@ IO.on('connection', (socket) => {
     }
   });
 
+  /* ---- Read receipts ---- */
   socket.on('msg:read', (payload) => {
     const chatId = String(payload?.chatId || '');
     const chat = chats.get(chatId);
@@ -1278,6 +1283,7 @@ IO.on('connection', (socket) => {
     }
   });
 
+  /* ---- Typing ---- */
   socket.on('typing', (payload) => {
     const chatId = String(payload?.chatId || '');
     const chat = chats.get(chatId);
@@ -1292,6 +1298,7 @@ IO.on('connection', (socket) => {
     }
   });
 
+  /* ---- Block ---- */
   socket.on('user:block', async (payload) => {
     if (!allow('event')) return;
     const chatId = String(payload?.chatId || '');
@@ -1310,6 +1317,7 @@ IO.on('connection', (socket) => {
     closeChat(chat, 'blocked');
   });
 
+  /* ---- Report ---- */
   socket.on('report:user', async (payload) => {
     if (!allow('report')) return;
     const chatId = String(payload?.chatId || '');
@@ -1345,6 +1353,7 @@ IO.on('connection', (socket) => {
     socket.emit('report:submitted', { ok: true });
   });
 
+  /* ---- Disconnect ---- */
   socket.on('disconnect', () => {
     if (userSockets.get(userId) !== socket.id) return;
     session.connected = false;
@@ -1396,7 +1405,8 @@ server.listen(config.port, () => {
   console.log(`[server] listening on port ${config.port} (${config.nodeEnv})`);
   console.log(`[server] allowed origins: ${config.clientOrigins.join(', ') || '*'}`);
   console.log(`[server] database: ${dbEnabled ? 'Supabase connected' : 'IN-MEMORY (dev only)'}`);
-  console.log(`[server] PUBLIC_API_URL: ${config.publicApiUrl || '(empty → same origin)'}`);
+  console.log(`[server] attachments: images ≤ ${formatBytes(config.maxImageBytes)}, ` +
+              `audio ≤ ${formatBytes(config.maxAudioBytes)}, files ≤ ${formatBytes(config.maxFileBytes)}`);
 });
 
 const shutdown = () => {
@@ -1408,3 +1418,55 @@ const shutdown = () => {
 };
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
+
+/* ==================================================================== *
+ *  SUPABASE SQL — v2 schema (run once in the Supabase SQL editor)
+ * ==================================================================== *
+ *
+ * -- Migration for existing databases:
+ * alter table public.users add column if not exists avatar_color text default '#7c5cff';
+ * alter table public.users add column if not exists avatar_emoji text default '😀';
+ *
+ * -- Fresh install:
+ * create extension if not exists "pgcrypto";
+ *
+ * create table if not exists public.users (
+ *   id             uuid primary key default gen_random_uuid(),
+ *   username       text unique not null check (username ~ '^[a-zA-Z0-9_-]{3,20}$'),
+ *   gender         text not null check (gender in ('male','female')),
+ *   password_hash  text not null,
+ *   display_name   text not null,
+ *   avatar_color   text default '#7c5cff',
+ *   avatar_emoji   text default '😀',
+ *   token_version  integer not null default 0,
+ *   is_suspended   boolean not null default false,
+ *   created_at     timestamptz not null default now(),
+ *   last_seen      timestamptz
+ * );
+ *
+ * create table if not exists public.reports (
+ *   id           uuid primary key default gen_random_uuid(),
+ *   reporter_id  uuid not null references public.users(id) on delete cascade,
+ *   reported_id  uuid not null references public.users(id) on delete cascade,
+ *   chat_id      text,
+ *   reason       text not null,
+ *   excerpt      jsonb not null default '[]'::jsonb,
+ *   status       text not null default 'open'
+ *                check (status in ('open','reviewing','actioned','dismissed')),
+ *   created_at   timestamptz not null default now(),
+ *   reviewed_at  timestamptz
+ * );
+ *
+ * create table if not exists public.block_events (
+ *   id          uuid primary key default gen_random_uuid(),
+ *   blocker_id  uuid not null references public.users(id) on delete cascade,
+ *   blocked_id  uuid not null references public.users(id) on delete cascade,
+ *   created_at  timestamptz not null default now()
+ * );
+ *
+ * alter table public.users        enable row level security;
+ * alter table public.reports      enable row level security;
+ * alter table public.block_events enable row level security;
+ *
+ * -- The service role key bypasses RLS, so no policies are required.
+ */
