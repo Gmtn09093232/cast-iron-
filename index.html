@@ -78,6 +78,7 @@
       transition: background .15s ease, color .15s ease, border-color .15s ease;
     }
     .btn-ghost:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+    .btn-ghost:disabled { opacity: .4; cursor: not-allowed; }
 
     .btn-danger {
       display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
@@ -98,8 +99,6 @@
     .msg-image img { display:block; border-radius: 0.75rem; max-width: 100%; height: auto; }
     .msg-file a { color: inherit; text-decoration: none; }
     .msg-file a:hover { text-decoration: underline; }
-
-    .drop-active { outline: 2px dashed rgba(124,92,255,0.6); outline-offset: -8px; }
 
     .privacy-blur { filter: blur(12px); transition: filter .15s ease-out; }
     #messages { transition: filter .15s ease-out; }
@@ -244,7 +243,7 @@
           <div class="text-xs text-slate-400">Wallet balance</div>
           <div class="text-2xl font-semibold mt-1" id="dash-balance">$0.00</div>
           <div class="text-[11px] text-slate-500 mt-1">
-            Text: <span id="dash-cost-text">$0.01</span> · Attachments: <span id="dash-cost-attach">$0.05</span>
+            Text: <span id="dash-cost-text">$0.10</span> · Attachments: <span id="dash-cost-attach">$0.10</span>
           </div>
         </div>
         <button id="btn-deposit" class="btn-primary !px-4 !py-2 text-sm flex-shrink-0">Deposit</button>
@@ -265,8 +264,7 @@
         <button id="btn-withdraw" class="btn-primary !px-4 !py-2 text-sm flex-shrink-0">Withdraw</button>
       </div>
       <div class="mt-3 pt-3 border-t border-white/10 text-[11px] text-slate-400">
-        ✦ Your <strong class="text-emerald-300">text messages are FREE</strong>. Attachments still cost
-        <span id="dash-female-attach-cost" class="text-slate-300">$0.10</span> each.
+        ✦ Your <strong class="text-emerald-300">text messages, images, files &amp; voice messages are all FREE</strong>.
       </div>
     </div>
 
@@ -375,14 +373,14 @@
     <button type="button" id="btn-voice" class="btn-ghost !px-3 !py-2" title="Voice message">🎤</button>
     <input type="file" id="file-input" class="hidden" />
     <textarea id="input" rows="1" maxlength="1000" placeholder="Type a message…"
-      class="flex-1 resize-none bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30 max-h-32"></textarea>
+      class="flex-1 resize-none bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30 max-h-32 disabled:opacity-50"></textarea>
     <span id="composer-free-badge" class="hidden text-[10px] font-medium text-emerald-300 border border-emerald-400/30 bg-emerald-400/10 rounded-lg px-2 py-1 self-center">FREE</span>
     <button type="submit" id="btn-send" class="btn-primary !px-4 !py-2">Send</button>
   </form>
 </section>
 
 <!-- ================================================================ -->
-<!--  ADMIN                                                           -->
+<!--  ADMIN (SPA fallback for /admin inside this file)                -->
 <!-- ================================================================ -->
 <section id="screen-admin" class="hidden min-h-screen p-6 max-w-6xl mx-auto">
   <div class="flex items-center justify-between mb-6">
@@ -618,6 +616,32 @@ async function apiFetch(path, opts = {}) {
 }
 
 /* ==================================================================== *
+ *  WALLET HELPERS  (FEMALE = all FREE · MALE = pay per message)
+ * ==================================================================== */
+function isFemaleUser() {
+  return (S.user?.gender || S.wallet.gender) === 'female';
+}
+
+function requiredCostCents(type) {
+  if (isFemaleUser()) return 0;                      // female: text + attachments FREE
+  return type === 'text' ? S.wallet.messageCostCents : S.wallet.attachmentCostCents;
+}
+
+function checkBalanceForSend(type) {
+  const cost = requiredCostCents(type);
+  if (cost <= 0) return true;
+  if (S.wallet.balanceCents < cost) {
+    toast(
+      `Insufficient balance (need ${fmtCents(cost)}). Deposit to send ${type === 'text' ? 'messages' : 'attachments'}.`,
+      'err'
+    );
+    openDepositModal();
+    return false;
+  }
+  return true;
+}
+
+/* ==================================================================== *
  *  TITLE / UNREAD
  * ==================================================================== */
 const BASE_TITLE = document.title;
@@ -724,8 +748,7 @@ function loadDraft() {
     const v = localStorage.getItem(draftKey(S.chat.chatId));
     if (v) {
       inputEl.value = v;
-      inputEl.style.height = 'auto';
-      inputEl.style.height = Math.min(inputEl.scrollHeight, 128) + 'px';
+      autoGrow();
     }
   } catch {}
 }
@@ -772,28 +795,56 @@ function updateBalanceUI() {
   }
   const earnedEl = $('dash-earned-total');
   if (earnedEl) earnedEl.textContent = fmtCents(S.wallet.balanceCents);
+
+  refreshGenderUI();
 }
 
-/* ✦ Show/hide female-only UI + reflect free text */
+/* ✦ Show/hide female-only UI + lock MALE composer when balance is insufficient */
 function refreshGenderUI() {
-  const isFemale = S.user?.gender === 'female' || S.wallet.gender === 'female';
+  const female = isFemaleUser();
+
+  /* Female earnings panel */
   const panel = $('dash-female-panel');
-  if (panel) panel.classList.toggle('hidden', !isFemale);
+  if (panel) panel.classList.toggle('hidden', !female);
 
   const sharePctEl = $('dash-share-pct');
   if (sharePctEl) sharePctEl.textContent = String(S.wallet.femaleMessageSharePct || 50);
 
-  const femaleAttachEl = $('dash-female-attach-cost');
-  if (femaleAttachEl) femaleAttachEl.textContent = fmtCents(S.wallet.attachmentCostCents);
-
+  /* Dashboard cost line */
   const costTextEl = $('dash-cost-text');
   if (costTextEl) {
-    costTextEl.textContent = isFemale ? 'FREE' : fmtCents(S.wallet.messageCostCents);
-    costTextEl.className = isFemale ? 'text-emerald-300 font-medium' : '';
+    costTextEl.textContent = female ? 'FREE' : fmtCents(S.wallet.messageCostCents);
+    costTextEl.className = female ? 'text-emerald-300 font-medium' : '';
+  }
+  const costAttachEl = $('dash-cost-attach');
+  if (costAttachEl) {
+    costAttachEl.textContent = female ? 'FREE' : fmtCents(S.wallet.attachmentCostCents);
+    costAttachEl.className = female ? 'text-emerald-300 font-medium' : '';
   }
 
+  /* FREE badge in composer (female only) */
   const badge = $('composer-free-badge');
-  if (badge) badge.classList.toggle('hidden', !isFemale);
+  if (badge) badge.classList.toggle('hidden', !female);
+
+  /* MALE with insufficient balance cannot send text or attachments */
+  const maleCantText   = !female && S.wallet.balanceCents < S.wallet.messageCostCents;
+  const maleCantAttach = !female && S.wallet.balanceCents < S.wallet.attachmentCostCents;
+
+  const sendBtn = $('btn-send');
+  if (sendBtn) sendBtn.disabled = maleCantText;
+
+  const attachBtn = $('btn-attach');
+  if (attachBtn) attachBtn.disabled = maleCantAttach;
+
+  const voiceBtn = $('btn-voice');
+  if (voiceBtn) voiceBtn.disabled = maleCantAttach;
+
+  if (inputEl) {
+    inputEl.disabled = maleCantText;
+    inputEl.placeholder = maleCantText
+      ? 'No balance — deposit to send messages…'
+      : 'Type a message…';
+  }
 }
 
 function renderDashboard() {
@@ -817,10 +868,6 @@ function renderDashboard() {
   $('dash-status').textContent = S.connected ? 'Online' : 'Reconnecting…';
 
   updateBalanceUI();
-  refreshGenderUI();
-
-  const costAttachEl = $('dash-cost-attach');
-  if (costAttachEl) costAttachEl.textContent = fmtCents(S.wallet.attachmentCostCents);
 }
 
 /* ==================================================================== *
@@ -876,7 +923,6 @@ function onAuthSuccess(data) {
   localStorage.setItem(TOKEN_KEY, data.token);
   S.user = data.user;
 
-  /* ✦ female wallet flags */
   S.wallet.canWithdraw = !!data.user.canWithdraw;
   S.wallet.gender = data.user.gender;
   S.wallet.balanceCents = data.user.balanceCents || 0;
@@ -930,8 +976,10 @@ $('btn-rename').addEventListener('click', async () => {
         S.user.avatarColor = res.avatarColor;
         toast('Profile updated', 'ok');
         render();
+        return true;
       } catch (e) {
         toast(e.data?.message || e.message || 'Update failed', 'err');
+        return false;
       }
     },
   });
@@ -962,6 +1010,7 @@ $('btn-settings').addEventListener('click', () => {
       saveSettings();
       if (S.settings.notifications) await ensureNotificationPermission();
       toast('Settings saved', 'ok');
+      return true;
     },
   });
 });
@@ -997,12 +1046,12 @@ function openDepositModal() {
       const proofFile = $('m-proof').files?.[0];
 
       if (!Number.isInteger(amountCents) || amountCents <= 0) {
-        toast('Enter a valid amount', 'err'); return;
+        toast('Enter a valid amount', 'err'); return false;
       }
 
       let proofDataUrl = null;
       if (proofFile) {
-        if (proofFile.size > MAX_PROOF_BYTES) { toast('Proof too large', 'err'); return; }
+        if (proofFile.size > MAX_PROOF_BYTES) { toast('Proof too large', 'err'); return false; }
         proofDataUrl = await fileToDataUrl(proofFile);
       }
 
@@ -1016,8 +1065,10 @@ function openDepositModal() {
         } else {
           toast('Deposit submitted — awaiting admin approval', 'info');
         }
+        return true;
       } catch (e) {
         toast(e.data?.message || e.message || 'Deposit failed', 'err');
+        return false;
       }
     },
   });
@@ -1107,6 +1158,11 @@ $('btn-next').addEventListener('click', () => {
 $('btn-end').addEventListener('click', () => {
   socket?.emit('chat:leave');
 });
+$('btn-block').addEventListener('click', () => {
+  if (!S.chat) return;
+  socket?.emit('user:block', { chatId: S.chat.chatId });
+});
+$('btn-report').addEventListener('click', () => startReport(null));
 
 /* ==================================================================== *
  *  CHAT RENDERING
@@ -1248,7 +1304,6 @@ function attachMessageHandlers() {
     });
   });
 
-  /* Mark visible messages as read */
   markVisibleAsRead();
 }
 
@@ -1364,12 +1419,14 @@ function startReport(messageId) {
     `,
     onConfirm: async () => {
       const reason = $('m-reason').value.trim();
-      if (!reason) { toast('Please describe the problem', 'err'); return; }
+      if (!reason) { toast('Please describe the problem', 'err'); return false; }
+      if (!S.chat) { toast('No active chat', 'err'); return false; }
       socket?.emit('report:user', {
-        chatId: S.chat?.chatId,
+        chatId: S.chat.chatId,
         reason,
         messageIds: messageId ? [messageId] : [],
       });
+      return true;
     },
   });
 }
@@ -1388,6 +1445,7 @@ $('composer').addEventListener('submit', (e) => {
   if (!socket || !S.chat) return;
   const text = inputEl.value.trim();
 
+  /* Editing does not charge */
   if (S.editing) {
     if (!text) { toast('Message is empty', 'err'); return; }
     socket.emit('msg:edit', { chatId: S.chat.chatId, messageId: S.editing, text });
@@ -1396,6 +1454,7 @@ $('composer').addEventListener('submit', (e) => {
   }
 
   if (!text) return;
+  if (!checkBalanceForSend('text')) return;
 
   const payload = {
     chatId: S.chat.chatId,
@@ -1437,13 +1496,19 @@ inputEl.addEventListener('input', () => {
 /* ==================================================================== *
  *  ATTACHMENTS
  * ==================================================================== */
-$('btn-attach').addEventListener('click', () => $('file-input').click());
+$('btn-attach').addEventListener('click', () => {
+  if (!checkBalanceForSend('file')) return;
+  $('file-input').click();
+});
 $('file-input').addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
   e.target.value = '';
   if (!file) return;
 
-  if (file.type.startsWith('image/')) {
+  const isImage = file.type.startsWith('image/');
+  if (!checkBalanceForSend(isImage ? 'image' : 'file')) return;
+
+  if (isImage) {
     if (file.size > MAX_IMAGE_BYTES) { toast(`Image must be under ${fmtBytes(MAX_IMAGE_BYTES)}`, 'err'); return; }
     const dataUrl = await compressImage(file);
     sendAttachment('image', dataUrl, { name: file.name });
@@ -1456,6 +1521,7 @@ $('file-input').addEventListener('change', async (e) => {
 
 function sendAttachment(type, dataUrl, meta) {
   if (!socket || !S.chat) return;
+  if (!checkBalanceForSend(type)) return;
   socket.emit('msg:send', {
     chatId: S.chat.chatId,
     type,
@@ -1465,6 +1531,7 @@ function sendAttachment(type, dataUrl, meta) {
     clientId: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
   });
   S.replyTo = null; hide('reply-bar');
+  playChime('sent');
 }
 
 function fileToDataUrl(file) {
@@ -1503,6 +1570,7 @@ let recordTimer = null;
 
 $('btn-voice').addEventListener('click', async () => {
   if (S.recording) { stopRecording(true); return; }
+  if (!checkBalanceForSend('audio')) return;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     recordedChunks = [];
@@ -1608,14 +1676,11 @@ function jumpToHit() {
 }
 
 /* ==================================================================== *
- *  LIGHTBOX
+ *  LIGHTBOX / SCROLL
  * ==================================================================== */
 $('lightbox-close').addEventListener('click', () => hide('lightbox'));
 $('lightbox').addEventListener('click', (e) => { if (e.target === $('lightbox')) hide('lightbox'); });
 
-/* ==================================================================== *
- *  SCROLL-BOTTOM BUTTON
- * ==================================================================== */
 $('messages').addEventListener('scroll', () => {
   const host = $('messages');
   const atBottom = host.scrollHeight - host.scrollTop - host.clientHeight < 80;
@@ -1634,16 +1699,19 @@ function openModal({ title, body, fields, onConfirm }) {
   $('modal-title').textContent = title || '';
   $('modal-body').textContent = body || '';
   $('modal-fields').innerHTML = fields || '';
-  show('modal');
   const confirm = $('modal-confirm');
   const cancel = $('modal-cancel');
-  const close = () => { hide('modal'); confirm.replaceWith(confirm.cloneNode(true)); cancel.replaceWith(cancel.cloneNode(true)); };
-  confirm.addEventListener('click', async () => {
-    try { await onConfirm(); close(); } catch (e) { toast(e.message || 'Failed', 'err'); }
-  });
-  cancel.addEventListener('click', close);
+  confirm.onclick = async () => {
+    try {
+      const result = await onConfirm();
+      if (result !== false) hide('modal');
+    } catch (e) {
+      toast(e.message || 'Failed', 'err');
+    }
+  };
+  cancel.onclick = () => hide('modal');
+  show('modal');
 }
-$('modal-cancel').addEventListener('click', () => hide('modal'));
 
 /* ==================================================================== *
  *  SOCKET
@@ -1676,7 +1744,6 @@ function connectSocket() {
     S.user.avatarColor = payload.avatarColor;
     S.user.avatarEmoji = payload.avatarEmoji;
 
-    /* ✦ wallet + gender flags from server */
     S.wallet.balanceCents = payload.balanceCents || 0;
     S.wallet.messageCostCents = payload.messageCostCents ?? S.wallet.messageCostCents;
     S.wallet.attachmentCostCents = payload.attachmentCostCents ?? S.wallet.attachmentCostCents;
@@ -1689,7 +1756,6 @@ function connectSocket() {
     S.wallet.withdrawMaxCents = payload.withdrawMaxCents ?? 100000;
 
     updateBalanceUI();
-    refreshGenderUI();
     renderDashboard();
   });
 
@@ -1702,9 +1768,7 @@ function connectSocket() {
   });
 
   /* ---- Matching ---- */
-  socket.on('match:waiting', () => {
-    S.status = 'waiting'; render();
-  });
+  socket.on('match:waiting', () => { S.status = 'waiting'; render(); });
   socket.on('match:cancelled', () => { S.status = 'idle'; render(); });
   socket.on('match:found', (state) => {
     S.chat = state;
@@ -1869,7 +1933,7 @@ function connectSocket() {
         S.wallet.balanceCents = err.balanceCents;
         updateBalanceUI();
       }
-      toast(err.message || 'Insufficient balance', 'err');
+      toast(err.message || 'No balance — please deposit.', 'err');
       return;
     }
     toast(err.message || err.code || 'Error', 'err');
@@ -1882,7 +1946,7 @@ function disconnectSocket() {
 }
 
 /* ==================================================================== *
- *  ADMIN
+ *  ADMIN (SPA fallback)
  * ==================================================================== */
 $('admin-login-btn')?.addEventListener('click', async () => {
   const token = $('admin-token-input').value.trim();
@@ -2001,7 +2065,6 @@ async function rejectDeposit(id) {
   loadAdminDeposits();
 }
 
-/* ✦ Admin withdrawals */
 async function loadAdminWithdrawals() {
   const token = localStorage.getItem(ADMIN_KEY);
   try {
