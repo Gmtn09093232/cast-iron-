@@ -57,10 +57,8 @@
     }
     .btn-primary {
       display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
-      padding: .6rem 1rem;
-      border-radius: .75rem;
-      font-size: .875rem; font-weight: 600;
-      color: #fff;
+      padding: .6rem 1rem; border-radius: .75rem;
+      font-size: .875rem; font-weight: 600; color: #fff;
       background: linear-gradient(135deg, #7c5cff 0%, #9d86ff 100%);
       box-shadow: 0 8px 24px -10px rgba(124, 92, 255, 0.8);
       transition: transform .12s ease, filter .15s ease, box-shadow .15s ease;
@@ -72,10 +70,8 @@
 
     .btn-ghost {
       display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
-      padding: .5rem .8rem;
-      border-radius: .75rem;
-      font-size: .8rem; font-weight: 500;
-      color: #cbd5e1;
+      padding: .5rem .8rem; border-radius: .75rem;
+      font-size: .8rem; font-weight: 500; color: #cbd5e1;
       background: rgba(255, 255, 255, 0.05);
       border: 1px solid rgba(255, 255, 255, 0.08);
       cursor: pointer;
@@ -85,10 +81,8 @@
 
     .btn-danger {
       display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
-      padding: .5rem .8rem;
-      border-radius: .75rem;
-      font-size: .8rem; font-weight: 500;
-      color: #fca5a5;
+      padding: .5rem .8rem; border-radius: .75rem;
+      font-size: .8rem; font-weight: 500; color: #fca5a5;
       background: rgba(239, 68, 68, 0.12);
       border: 1px solid rgba(239, 68, 68, 0.3);
       cursor: pointer;
@@ -97,8 +91,7 @@
     .btn-danger:hover { background: rgba(239, 68, 68, 0.22); color: #fff; }
 
     :where(button, a, input, textarea):focus-visible {
-      outline: 2px solid #9d86ff;
-      outline-offset: 2px;
+      outline: 2px solid #9d86ff; outline-offset: 2px;
     }
     input[type="checkbox"] { accent-color: #7c5cff; width: 1rem; height: 1rem; }
 
@@ -120,11 +113,8 @@
     mark.search-hit.current { background: rgba(251,191,36,0.85); box-shadow: 0 0 0 2px rgba(251,191,36,0.35); }
 
     #lightbox img { animation: popIn .18s ease-out both; }
-
     #scroll-bottom { animation: fadeIn .2s ease-out both; }
-
     .bubble-hover:hover { box-shadow: 0 0 0 1px rgba(255,255,255,0.10), 0 10px 26px -16px rgba(0,0,0,0.7); }
-
     #toasts > div { pointer-events: auto; }
   </style>
 </head>
@@ -132,6 +122,9 @@
 
 <div id="toasts" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none" aria-live="polite"></div>
 
+<!-- ================================================================ -->
+<!--  AUTH                                                            -->
+<!-- ================================================================ -->
 <section id="screen-auth" class="min-h-screen flex items-center justify-center px-4 py-10">
   <div class="w-full max-w-md">
     <div class="text-center mb-6">
@@ -203,6 +196,9 @@
   </div>
 </section>
 
+<!-- ================================================================ -->
+<!--  DASHBOARD                                                       -->
+<!-- ================================================================ -->
 <section id="screen-dashboard" class="hidden min-h-screen flex flex-col">
   <header class="safe-top px-6 py-4 flex items-center justify-between border-b border-white/10 bg-ink-900/60 backdrop-blur-xl">
     <div class="flex items-center gap-3">
@@ -255,6 +251,25 @@
       </div>
     </div>
 
+    <!-- ✦ FEMALE EARNINGS + WITHDRAWAL PANEL (shown only to females) -->
+    <div id="dash-female-panel" class="hidden card p-6">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <div class="text-xs text-slate-400">Earnings from male messages</div>
+          <div class="text-2xl font-semibold mt-1 text-pink-300" id="dash-earned-total">$0.00</div>
+          <div class="text-[11px] text-slate-500 mt-1">
+            You earn <span id="dash-share-pct" class="text-pink-300 font-medium">50%</span>
+            of every text, image, file &amp; voice a male sends you.
+          </div>
+        </div>
+        <button id="btn-withdraw" class="btn-primary !px-4 !py-2 text-sm flex-shrink-0">Withdraw</button>
+      </div>
+      <div class="mt-3 pt-3 border-t border-white/10 text-[11px] text-slate-400">
+        ✦ Your <strong class="text-emerald-300">text messages are FREE</strong>. Attachments still cost
+        <span id="dash-female-attach-cost" class="text-slate-300">$0.10</span> each.
+      </div>
+    </div>
+
     <div class="card p-6 text-center">
       <p class="text-sm text-slate-400 mb-4">Start an anonymous chat with an opposite-gender stranger.</p>
       <button id="btn-find" class="btn-primary w-full py-3 text-base" disabled>FIND</button>
@@ -267,7 +282,7 @@
         <li>• Your username, hashed password, gender, avatar and anonymous display name.</li>
         <li>• Reports you submit (reporter, reported, reason, and any message excerpts you selected).</li>
         <li>• Block events (blocker and blocked IDs).</li>
-        <li>• Wallet balance, deposits (including your uploaded proof screenshot), and a ledger of every debit/credit.</li>
+        <li>• Wallet balance, deposits (including your uploaded proof screenshot), withdrawals, and a ledger of every debit/credit.</li>
         <li>• Technical metadata: connection times, IP addresses (for abuse prevention), and error logs.</li>
         <li>• Messages (including attachments you send) exist only in memory and are deleted automatically after the retention period.</li>
       </ul>
@@ -275,6 +290,9 @@
   </main>
 </section>
 
+<!-- ================================================================ -->
+<!--  WAITING                                                         -->
+<!-- ================================================================ -->
 <section id="screen-waiting" class="hidden min-h-screen flex items-center justify-center px-6">
   <div class="card p-8 text-center max-w-sm w-full">
     <div class="spinner w-10 h-10 mx-auto mb-4 rounded-full border-2 border-accent border-t-transparent"></div>
@@ -284,6 +302,9 @@
   </div>
 </section>
 
+<!-- ================================================================ -->
+<!--  CHAT                                                            -->
+<!-- ================================================================ -->
 <section id="screen-chat" class="hidden h-screen flex flex-col" style="height:100dvh">
   <header class="safe-top border-b border-white/10 bg-ink-900/70 backdrop-blur-xl px-3 md:px-4 py-3 flex items-center gap-3">
     <div id="peer-avatar" class="w-10 h-10 rounded-full grid place-items-center font-semibold text-lg flex-shrink-0" style="background: rgba(124,92,255,0.3);">?</div>
@@ -355,10 +376,14 @@
     <input type="file" id="file-input" class="hidden" />
     <textarea id="input" rows="1" maxlength="1000" placeholder="Type a message…"
       class="flex-1 resize-none bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30 max-h-32"></textarea>
+    <span id="composer-free-badge" class="hidden text-[10px] font-medium text-emerald-300 border border-emerald-400/30 bg-emerald-400/10 rounded-lg px-2 py-1 self-center">FREE</span>
     <button type="submit" id="btn-send" class="btn-primary !px-4 !py-2">Send</button>
   </form>
 </section>
 
+<!-- ================================================================ -->
+<!--  ADMIN                                                           -->
+<!-- ================================================================ -->
 <section id="screen-admin" class="hidden min-h-screen p-6 max-w-6xl mx-auto">
   <div class="flex items-center justify-between mb-6">
     <h1 class="text-xl font-semibold">Admin dashboard</h1>
@@ -380,11 +405,15 @@
     </div>
     <div id="admin-stats" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
     <div><h2 class="text-lg font-semibold mb-3">Deposits</h2><div id="admin-deposits" class="card overflow-hidden"></div></div>
+    <div><h2 class="text-lg font-semibold mb-3">Withdrawals</h2><div id="admin-withdrawals" class="card overflow-hidden"></div></div>
     <div><h2 class="text-lg font-semibold mb-3">Reports</h2><div id="admin-reports" class="card overflow-hidden"></div></div>
     <div><h2 class="text-lg font-semibold mb-3">Users</h2><div id="admin-users" class="card overflow-hidden"></div></div>
   </div>
 </section>
 
+<!-- ================================================================ -->
+<!--  MODALS                                                          -->
+<!-- ================================================================ -->
 <div id="modal" class="hidden fixed inset-0 z-[90] bg-black/70 backdrop-blur-sm grid place-items-center p-4">
   <div class="card p-6 w-full max-w-sm">
     <h3 id="modal-title" class="text-lg font-semibold mb-2">Title</h3>
@@ -403,6 +432,40 @@
 </div>
 
 <div id="msg-menu" class="hidden fixed z-[95] msg-menu"></div>
+
+<!-- ✦ WITHDRAWAL MODAL (female-only) -->
+<div id="withdraw-modal" class="hidden fixed inset-0 z-[91] bg-black/70 backdrop-blur-sm grid place-items-center p-4">
+  <div class="card p-6 w-full max-w-sm">
+    <h3 class="text-lg font-semibold mb-1">Withdraw funds</h3>
+    <p class="text-xs text-slate-400 mb-4" id="withdraw-range-hint">—</p>
+
+    <label class="block text-xs text-slate-400 mb-1">Amount</label>
+    <div class="relative mb-3">
+      <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+      <input id="withdraw-amount" type="number" step="0.01" min="0"
+        class="w-full bg-ink-800 border border-white/10 rounded-xl pl-7 pr-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30" />
+    </div>
+
+    <label class="block text-xs text-slate-400 mb-1">Method</label>
+    <select id="withdraw-method"
+      class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent mb-3">
+      <option value="telegram">Telegram</option>
+      <option value="bank">Bank transfer</option>
+      <option value="other">Other</option>
+    </select>
+
+    <label class="block text-xs text-slate-400 mb-1">Payout account</label>
+    <input id="withdraw-account" type="text" placeholder="e.g. @username or account number"
+      class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30 mb-4" />
+
+    <p id="withdraw-error" class="hidden text-xs text-red-400 mb-3"></p>
+
+    <div class="flex gap-2 justify-end">
+      <button id="withdraw-cancel" class="btn-ghost">Cancel</button>
+      <button id="withdraw-submit" class="btn-primary">Request withdrawal</button>
+    </div>
+  </div>
+</div>
 
 <script>
 /* ==================================================================== *
@@ -448,17 +511,23 @@ const S = {
   notifiedIds: new Set(),
   wallet: {
     balanceCents: 0,
-    messageCostCents: 1,
-    attachmentCostCents: 5,
+    messageCostCents: 10,
+    attachmentCostCents: 10,
     depositMinCents: 100,
     depositMaxCents: 10000,
+    canWithdraw: false,
+    gender: null,
+    femaleMessageSharePct: 50,
+    withdrawMinCents: 100,
+    withdrawMaxCents: 100000,
   },
+  withdrawals: [],
 };
 const typingTimers = {};
 
+let socket = null;
 let pendingAttachment = null;
 let audioCtx = null;
-let pendingScrollToHit = false;
 let unreadCount = 0;
 
 /* ==================================================================== *
@@ -510,13 +579,8 @@ function fmtCents(c) {
   const sign = n < 0 ? '-' : '';
   return `${sign}$${(Math.abs(n) / 100).toFixed(2)}`;
 }
-function sameDay(a, b) {
-  const da = new Date(a), db = new Date(b);
-  return da.getFullYear() === db.getFullYear() && da.getMonth() === db.getMonth() && da.getDate() === db.getDate();
-}
 function dateLabel(ts) {
-  const d = new Date(ts);
-  const now = new Date();
+  const d = new Date(ts), now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const that = new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const diff = Math.round((today - that) / 86400000);
@@ -539,8 +603,22 @@ function toast(message, kind = 'info') {
   setTimeout(() => el.remove(), 3000);
 }
 
+/* ✦ Generic authenticated fetch */
+async function apiFetch(path, opts = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+  if (S.token) headers['Authorization'] = `Bearer ${S.token}`;
+  const res = await fetch(`${API_URL}${path}`, { ...opts, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw Object.assign(new Error(data.message || data.error || 'Request failed'), {
+      status: res.status, data,
+    });
+  }
+  return data;
+}
+
 /* ==================================================================== *
- *  TITLE / UNREAD INDICATOR
+ *  TITLE / UNREAD
  * ==================================================================== */
 const BASE_TITLE = document.title;
 function updateTitle() {
@@ -553,7 +631,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ==================================================================== *
- *  SOUND EFFECTS
+ *  SOUND
  * ==================================================================== */
 function ensureAudio() {
   if (!audioCtx) {
@@ -675,6 +753,49 @@ function render() {
   if (S.status === 'chatting') { showScreen('chat'); renderChatHeader(); renderMessages(); return; }
   showScreen('dashboard'); renderDashboard();
 }
+
+/* ✦ Sync balance across the UI */
+function updateBalanceUI() {
+  const balEl = $('dash-balance');
+  if (balEl) {
+    balEl.textContent = fmtCents(S.wallet.balanceCents);
+    balEl.className = 'text-2xl font-semibold mt-1 ' +
+      (S.wallet.balanceCents <= 0 ? 'text-red-300' : 'text-emerald-300');
+  }
+  const chatBal = $('chat-balance');
+  if (chatBal) {
+    chatBal.textContent = fmtCents(S.wallet.balanceCents);
+    chatBal.className = 'text-xs px-2 py-1 rounded-lg border tabular-nums transition ' +
+      (S.wallet.balanceCents <= 0
+        ? 'bg-red-500/15 border-red-400/30 text-red-200'
+        : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10');
+  }
+  const earnedEl = $('dash-earned-total');
+  if (earnedEl) earnedEl.textContent = fmtCents(S.wallet.balanceCents);
+}
+
+/* ✦ Show/hide female-only UI + reflect free text */
+function refreshGenderUI() {
+  const isFemale = S.user?.gender === 'female' || S.wallet.gender === 'female';
+  const panel = $('dash-female-panel');
+  if (panel) panel.classList.toggle('hidden', !isFemale);
+
+  const sharePctEl = $('dash-share-pct');
+  if (sharePctEl) sharePctEl.textContent = String(S.wallet.femaleMessageSharePct || 50);
+
+  const femaleAttachEl = $('dash-female-attach-cost');
+  if (femaleAttachEl) femaleAttachEl.textContent = fmtCents(S.wallet.attachmentCostCents);
+
+  const costTextEl = $('dash-cost-text');
+  if (costTextEl) {
+    costTextEl.textContent = isFemale ? 'FREE' : fmtCents(S.wallet.messageCostCents);
+    costTextEl.className = isFemale ? 'text-emerald-300 font-medium' : '';
+  }
+
+  const badge = $('composer-free-badge');
+  if (badge) badge.classList.toggle('hidden', !isFemale);
+}
+
 function renderDashboard() {
   if (!S.user) return;
   const av = $('dash-avatar');
@@ -695,14 +816,9 @@ function renderDashboard() {
   $('btn-find').disabled = !S.connected || !S.ready;
   $('dash-status').textContent = S.connected ? 'Online' : 'Reconnecting…';
 
-  const balEl = $('dash-balance');
-  if (balEl) {
-    balEl.textContent = fmtCents(S.wallet.balanceCents);
-    balEl.className = 'text-2xl font-semibold mt-1 ' +
-      (S.wallet.balanceCents <= 0 ? 'text-red-300' : 'text-emerald-300');
-  }
-  const costTextEl = $('dash-cost-text');
-  if (costTextEl) costTextEl.textContent = fmtCents(S.wallet.messageCostCents);
+  updateBalanceUI();
+  refreshGenderUI();
+
   const costAttachEl = $('dash-cost-attach');
   if (costAttachEl) costAttachEl.textContent = fmtCents(S.wallet.attachmentCostCents);
 }
@@ -739,11 +855,11 @@ $('form-login').addEventListener('submit', async (e) => {
 $('form-register').addEventListener('submit', async (e) => {
   e.preventDefault();
   const username = $('reg-username').value.trim();
-  const gender = document.querySelector('input[name="gender"]:checked')?.value || '';
+  const gender = document.querySelector('input[name="gender"]:checked')?.value;
   const password = $('reg-password').value;
   const confirmPassword = $('reg-confirm').value;
+
   if (!gender) { toast('Please choose a gender', 'err'); return; }
-  if (password !== confirmPassword) { toast('Passwords do not match', 'err'); return; }
   try {
     const res = await fetch(`${API_URL}/auth/register`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -757,1745 +873,1337 @@ $('form-register').addEventListener('submit', async (e) => {
 
 function onAuthSuccess(data) {
   S.token = data.token;
+  localStorage.setItem(TOKEN_KEY, data.token);
   S.user = data.user;
-  if (typeof data.user.balanceCents === 'number') S.wallet.balanceCents = data.user.balanceCents;
-  localStorage.setItem(TOKEN_KEY, S.token);
+
+  /* ✦ female wallet flags */
+  S.wallet.canWithdraw = !!data.user.canWithdraw;
+  S.wallet.gender = data.user.gender;
+  S.wallet.balanceCents = data.user.balanceCents || 0;
+
   connectSocket();
+  S.status = 'idle';
   render();
 }
 
 $('btn-logout').addEventListener('click', async () => {
   try {
-    if (S.token) {
-      await fetch(`${API_URL}/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${S.token}` } });
-    }
+    if (S.token) await apiFetch('/auth/logout', { method: 'POST' });
   } catch {}
-  cleanupRecording();
-  clearAllDrafts();
-  S.token = null; S.user = null; S.chat = null; S.messages = []; S.status = 'idle';
-  pendingAttachment = null; S.replyTo = null; S.editing = null;
+  disconnectSocket();
   localStorage.removeItem(TOKEN_KEY);
-  if (socket) socket.disconnect();
+  S.token = null; S.user = null; S.status = 'idle'; S.chat = null; S.messages = [];
+  clearAllDrafts();
   render();
 });
 
-/* ---- Customize profile ---- */
-$('btn-rename').addEventListener('click', () => {
-  const colors = ['#7c5cff','#22d3ee','#f43f5e','#10b981','#f59e0b','#ec4899','#8b5cf6','#06b6d4','#84cc16','#ef4444'];
-  const emojis = ['😀','😎','🦊','🐺','🦉','🐼','🐯','🦁','🐸','🐨','🦄','👽','🤖','🎃','👾','🐙','🦋','🌙','⭐','🔥','💎','🎭','🎨','🎯','🎲','🎵','🚀','⚡','🌟','🍀'];
-
-  const colorButtons = colors.map((c) =>
-    `<button type="button" data-color="${c}" class="avatar-color-btn w-8 h-8 rounded-full border-2 border-white/10 ${S.user.avatarColor === c ? 'ring-2 ring-accent' : ''}" style="background:${c}"></button>`
-  ).join('');
-
-  const emojiButtons = emojis.map((e) =>
-    `<button type="button" data-emoji="${e}" class="avatar-emoji-btn w-9 h-9 rounded-lg text-xl hover:bg-white/10 ${S.user.avatarEmoji === e ? 'bg-accent/30 ring-2 ring-accent' : ''}">${e}</button>`
-  ).join('');
-
+/* ==================================================================== *
+ *  PROFILE / SETTINGS
+ * ==================================================================== */
+$('btn-rename').addEventListener('click', async () => {
+  if (!S.user) return;
   openModal({
-    title: 'Customize your profile',
-    body: 'These are visible to your chat partners.',
+    title: 'Customize profile',
+    body: 'Change your anonymous display name, avatar color and emoji.',
     fields: `
-      <div class="space-y-4">
-        <div>
-          <label class="block text-xs text-slate-400 mb-1">Display name</label>
-          <input id="modal-name-input" maxlength="30" value="${esc(S.user.displayName || '')}"
-            class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent" />
-        </div>
-        <div>
-          <label class="block text-xs text-slate-400 mb-2">Avatar color</label>
-          <div class="flex flex-wrap gap-2">${colorButtons}</div>
-        </div>
-        <div>
-          <label class="block text-xs text-slate-400 mb-2">Avatar emoji</label>
-          <div class="grid grid-cols-8 gap-1 max-h-40 overflow-y-auto scrollbar-thin">${emojiButtons}</div>
-        </div>
-      </div>`,
-    confirmText: 'Save',
+      <label class="block text-xs text-slate-400 mb-1">Display name</label>
+      <input id="m-display" type="text" value="${esc(S.user.displayName || '')}" maxlength="30"
+        class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent mb-3" />
+      <label class="block text-xs text-slate-400 mb-1">Avatar emoji</label>
+      <input id="m-emoji" type="text" value="${esc(S.user.avatarEmoji || '😀')}" maxlength="4"
+        class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent mb-3" />
+      <label class="block text-xs text-slate-400 mb-1">Avatar color</label>
+      <input id="m-color" type="color" value="${esc(S.user.avatarColor || '#7c5cff')}"
+        class="w-full h-10 bg-ink-800 border border-white/10 rounded-xl outline-none" />
+    `,
     onConfirm: async () => {
-      const name = $('modal-name-input')?.value?.trim();
-      if (!name) return;
-      const colorEl = document.querySelector('.avatar-color-btn.ring-2');
-      const emojiEl = document.querySelector('.avatar-emoji-btn.bg-accent\\/30');
-      const avatarColor = colorEl?.dataset.color || S.user.avatarColor;
-      const avatarEmoji = emojiEl?.dataset.emoji || S.user.avatarEmoji;
+      const displayName = $('m-display').value.trim();
+      const avatarEmoji = $('m-emoji').value.trim();
+      const avatarColor = $('m-color').value;
       try {
-        const res = await fetch(`${API_URL}/auth/profile`, {
+        const res = await apiFetch('/auth/profile', {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${S.token}` },
-          body: JSON.stringify({ displayName: name, avatarColor, avatarEmoji }),
+          body: JSON.stringify({ displayName, avatarEmoji, avatarColor }),
         });
-        const data = await res.json();
-        if (!res.ok) { toast(data.message || data.error || 'Update failed', 'err'); return; }
-        S.user.displayName = data.displayName;
-        S.user.avatarColor = data.avatarColor;
-        S.user.avatarEmoji = data.avatarEmoji;
-        renderDashboard();
-        closeModal();
+        S.user.displayName = res.displayName;
+        S.user.avatarEmoji = res.avatarEmoji;
+        S.user.avatarColor = res.avatarColor;
         toast('Profile updated', 'ok');
-      } catch { toast('Network error', 'err'); }
+        render();
+      } catch (e) {
+        toast(e.data?.message || e.message || 'Update failed', 'err');
+      }
     },
   });
-
-  setTimeout(() => {
-    document.querySelectorAll('.avatar-color-btn').forEach((b) => {
-      b.addEventListener('click', () => {
-        document.querySelectorAll('.avatar-color-btn').forEach((x) => x.classList.remove('ring-2','ring-accent'));
-        b.classList.add('ring-2','ring-accent');
-      });
-    });
-    document.querySelectorAll('.avatar-emoji-btn').forEach((b) => {
-      b.addEventListener('click', () => {
-        document.querySelectorAll('.avatar-emoji-btn').forEach((x) => x.classList.remove('bg-accent/30','ring-2','ring-accent'));
-        b.classList.add('bg-accent/30','ring-2','ring-accent');
-      });
-    });
-  }, 0);
 });
 
-/* ---- Settings ---- */
 $('btn-settings').addEventListener('click', () => {
-  const row = (id, label, desc, checked) => `
-    <label class="flex items-start justify-between gap-4 py-2 cursor-pointer">
-      <span>
-        <span class="block text-sm text-slate-200">${esc(label)}</span>
-        <span class="block text-[11px] text-slate-500">${esc(desc)}</span>
-      </span>
-      <input type="checkbox" id="${id}" ${checked ? 'checked' : ''} class="mt-1 flex-shrink-0" />
-    </label>`;
-
   openModal({
     title: 'Settings',
-    body: 'Preferences are stored on this device only.',
+    body: 'Toggle sound, desktop notifications and privacy blur.',
     fields: `
-      <div class="divide-y divide-white/5">
-        ${row('set-sound', 'Sound effects', 'Play a soft chime on send / receive.', S.settings.sound)}
-        ${row('set-notifications', 'Desktop notifications', 'Show notifications when the tab is hidden.', S.settings.notifications)}
-        ${row('set-privacy-blur', 'Privacy blur', 'Blur messages when you switch away from the tab.', S.settings.privacyBlur)}
-      </div>`,
-    confirmText: 'Save',
-    onConfirm: () => {
-      S.settings.sound = !!$('set-sound')?.checked;
-      S.settings.notifications = !!$('set-notifications')?.checked;
-      S.settings.privacyBlur = !!$('set-privacy-blur')?.checked;
+      <label class="flex items-center gap-2 mb-2 text-sm">
+        <input type="checkbox" id="m-sound" ${S.settings.sound ? 'checked' : ''} />
+        <span>Sound effects</span>
+      </label>
+      <label class="flex items-center gap-2 mb-2 text-sm">
+        <input type="checkbox" id="m-notif" ${S.settings.notifications ? 'checked' : ''} />
+        <span>Desktop notifications</span>
+      </label>
+      <label class="flex items-center gap-2 mb-2 text-sm">
+        <input type="checkbox" id="m-blur" ${S.settings.privacyBlur ? 'checked' : ''} />
+        <span>Blur chat when tab is hidden</span>
+      </label>
+    `,
+    onConfirm: async () => {
+      S.settings.sound = $('m-sound').checked;
+      S.settings.notifications = $('m-notif').checked;
+      S.settings.privacyBlur = $('m-blur').checked;
       saveSettings();
-      if (S.settings.notifications) ensureNotificationPermission();
-      closeModal();
+      if (S.settings.notifications) await ensureNotificationPermission();
       toast('Settings saved', 'ok');
     },
   });
 });
 
 /* ==================================================================== *
- *  WALLET — DEPOSIT MODAL (with proof photo)
+ *  WALLET — deposit + withdraw (female-only)
  * ==================================================================== */
+$('btn-deposit').addEventListener('click', openDepositModal);
+$('chat-balance').addEventListener('click', openDepositModal);
+
 function openDepositModal() {
-  const min = S.wallet.depositMinCents;
-  const max = S.wallet.depositMaxCents;
-  const presets = [1, 5, 10, 25].map((d) => d * 100).filter((c) => c >= min && c <= max);
-
-  const presetButtons = presets.map((c) =>
-    `<button type="button" data-amount="${c}" class="deposit-preset btn-ghost !px-3 !py-1.5 text-sm">${fmtCents(c)}</button>`
-  ).join('');
-
-  let proofDataUrl = null;
-
-  const emptyProofHTML = `
-    <div class="text-center">
-      <button type="button" id="deposit-proof-btn" class="btn-ghost text-sm">📷 Upload proof screenshot</button>
-      <p class="text-[11px] text-slate-500 mt-2">Screenshot of your payment receipt / transfer confirmation. Max 5 MB.</p>
-    </div>`;
-
   openModal({
-    title: 'Deposit balance',
-    body: `Current balance: ${fmtCents(S.wallet.balanceCents)}. Each text message costs ${fmtCents(S.wallet.messageCostCents)}; each attachment costs ${fmtCents(S.wallet.attachmentCostCents)}.`,
+    title: 'Deposit funds',
+    body: `Between ${fmtCents(S.wallet.depositMinCents)} and ${fmtCents(S.wallet.depositMaxCents)}. Attach a payment screenshot for admin review.`,
     fields: `
-      <div class="space-y-3">
-        <div>
-          <label class="block text-xs text-slate-400 mb-1">Amount (USD)</label>
-          <input id="deposit-amount" type="number" min="${(min/100).toFixed(2)}" max="${(max/100).toFixed(2)}" step="0.01"
-            placeholder="${(min/100).toFixed(2)} – ${(max/100).toFixed(2)}"
-            class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent" />
-        </div>
-        ${presetButtons ? `<div class="flex flex-wrap gap-2">${presetButtons}</div>` : ''}
-        <div>
-          <label class="block text-xs text-slate-400 mb-1">Payment proof photo <span class="text-red-400">*</span></label>
-          <input id="deposit-proof" type="file" accept="image/*" class="hidden" />
-          <div id="deposit-proof-preview" class="rounded-xl border border-white/10 bg-ink-800 p-3">${emptyProofHTML}</div>
-        </div>
-        <p class="text-[11px] text-slate-500 leading-relaxed">
-          Deposits are recorded as pending and reviewed by an admin before funds are credited.
-          In development environments with auto-approval enabled, deposits credit instantly.
-        </p>
-      </div>`,
-    confirmText: 'Create deposit',
+      <label class="block text-xs text-slate-400 mb-1">Amount</label>
+      <div class="relative mb-3">
+        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
+        <input id="m-amount" type="number" step="0.01" min="0"
+          class="w-full bg-ink-800 border border-white/10 rounded-xl pl-7 pr-3 py-2.5 text-sm outline-none focus:border-accent" />
+      </div>
+      <label class="block text-xs text-slate-400 mb-1">Method</label>
+      <input id="m-method" type="text" value="telegram" maxlength="32"
+        class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent mb-3" />
+      <label class="block text-xs text-slate-400 mb-1">Proof screenshot (optional)</label>
+      <input id="m-proof" type="file" accept="image/*"
+        class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-xs outline-none focus:border-accent" />
+      <p class="text-[11px] text-slate-500 mt-1">Max ${fmtBytes(MAX_PROOF_BYTES)}. JPEG / PNG / WebP / GIF / BMP.</p>
+    `,
     onConfirm: async () => {
-      const raw = parseFloat($('deposit-amount')?.value || '');
-      if (!Number.isFinite(raw) || raw <= 0) { toast('Enter a valid amount', 'err'); return; }
-      const amountCents = Math.round(raw * 100);
-      if (amountCents < min || amountCents > max) {
-        toast(`Amount must be between ${fmtCents(min)} and ${fmtCents(max)}`, 'err');
-        return;
+      const amountCents = Math.round(Number($('m-amount').value) * 100);
+      const method = $('m-method').value.trim() || 'telegram';
+      const proofFile = $('m-proof').files?.[0];
+
+      if (!Number.isInteger(amountCents) || amountCents <= 0) {
+        toast('Enter a valid amount', 'err'); return;
       }
-      if (!proofDataUrl) {
-        toast('Please upload a proof photo', 'err');
-        return;
+
+      let proofDataUrl = null;
+      if (proofFile) {
+        if (proofFile.size > MAX_PROOF_BYTES) { toast('Proof too large', 'err'); return; }
+        proofDataUrl = await fileToDataUrl(proofFile);
       }
+
       try {
-        const res = await fetch(`${API_URL}/wallet/deposit`, {
+        const data = await apiFetch('/wallet/deposit', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${S.token}` },
-          body: JSON.stringify({ amountCents, method: 'demo', proofImage: proofDataUrl }),
+          body: JSON.stringify({ amountCents, method, proofDataUrl }),
         });
-        const data = await res.json();
-        if (!res.ok) { toast(data.message || data.error || 'Deposit failed', 'err'); return; }
-        closeModal();
         if (data.deposit?.status === 'approved') {
-          toast(`${fmtCents(amountCents)} added to your balance`, 'ok');
+          toast('Deposit approved and credited', 'ok');
         } else {
-          toast('Deposit submitted — awaiting approval', 'ok');
+          toast('Deposit submitted — awaiting admin approval', 'info');
         }
-      } catch { toast('Network error', 'err'); }
+      } catch (e) {
+        toast(e.data?.message || e.message || 'Deposit failed', 'err');
+      }
     },
   });
-
-  setTimeout(() => {
-    document.querySelectorAll('.deposit-preset').forEach((b) => {
-      b.addEventListener('click', () => {
-        const amt = Number(b.dataset.amount) / 100;
-        const inp = $('deposit-amount');
-        if (inp) inp.value = amt.toFixed(2);
-      });
-    });
-
-    const proofInput = $('deposit-proof');
-    const proofPreview = $('deposit-proof-preview');
-
-    proofPreview.addEventListener('click', (e) => {
-      if (e.target.closest('#deposit-proof-btn')) { proofInput.click(); return; }
-      if (e.target.closest('#deposit-proof-remove')) {
-        proofDataUrl = null;
-        proofPreview.innerHTML = emptyProofHTML;
-        return;
-      }
-    });
-
-    proofInput.addEventListener('change', async (e) => {
-      const file = e.target.files?.[0];
-      e.target.value = '';
-      if (!file) return;
-      if (!file.type.startsWith('image/')) { toast('Please select an image', 'err'); return; }
-      if (file.size > MAX_PROOF_BYTES) { toast(`Image too large (max ${fmtBytes(MAX_PROOF_BYTES)})`, 'err'); return; }
-      try {
-        let out = await compressImage(file, 1600, 0.85);
-        if (out.size > 1.5 * 1024 * 1024) out = await compressImage(file, 1200, 0.7);
-        proofDataUrl = out.dataUrl;
-        proofPreview.innerHTML = `
-          <div class="flex items-center gap-3 text-left">
-            <img src="${proofDataUrl}" class="w-16 h-16 rounded-lg object-cover flex-shrink-0 cursor-pointer border border-white/10 hover:border-accent transition" id="deposit-proof-thumb" alt="proof" />
-            <div class="flex-1 min-w-0">
-              <div class="text-sm font-medium truncate">${esc(file.name)}</div>
-              <div class="text-xs text-slate-400">${esc(fmtBytes(out.size))}</div>
-            </div>
-            <button type="button" id="deposit-proof-remove" class="btn-ghost !px-2 !py-1 text-xs">✕</button>
-          </div>`;
-        $('deposit-proof-thumb')?.addEventListener('click', () => openLightbox(proofDataUrl));
-      } catch (err) {
-        console.error(err);
-        toast('Could not read image', 'err');
-      }
-    });
-
-    $('deposit-amount')?.focus();
-  }, 0);
 }
 
-document.addEventListener('click', (e) => {
-  if (e.target.closest('#btn-deposit')) { e.preventDefault(); openDepositModal(); }
-  if (e.target.closest('#chat-balance')) { e.preventDefault(); openDepositModal(); }
+/* ✦ Withdrawal flow (female-only) */
+function openWithdrawModal() {
+  if (!S.wallet.canWithdraw) {
+    toast('Withdrawals are for female accounts only.', 'err');
+    return;
+  }
+  const hint = $('withdraw-range-hint');
+  if (hint) {
+    hint.textContent =
+      `Between ${fmtCents(S.wallet.withdrawMinCents)} and ${fmtCents(S.wallet.withdrawMaxCents)} · current balance ${fmtCents(S.wallet.balanceCents)}`;
+  }
+  $('withdraw-amount').value = '';
+  $('withdraw-account').value = '';
+  $('withdraw-error').classList.add('hidden');
+  show('withdraw-modal');
+  setTimeout(() => $('withdraw-amount')?.focus(), 40);
+}
+
+async function submitWithdraw() {
+  const errEl = $('withdraw-error');
+  errEl.classList.add('hidden');
+
+  const amountCents = Math.round(Number($('withdraw-amount').value) * 100);
+  const method = $('withdraw-method').value || 'telegram';
+  const account = $('withdraw-account').value.trim();
+
+  if (!Number.isInteger(amountCents) || amountCents <= 0) {
+    errEl.textContent = 'Enter a valid amount.'; errEl.classList.remove('hidden'); return;
+  }
+  if (amountCents < S.wallet.withdrawMinCents || amountCents > S.wallet.withdrawMaxCents) {
+    errEl.textContent = `Amount must be between ${fmtCents(S.wallet.withdrawMinCents)} and ${fmtCents(S.wallet.withdrawMaxCents)}.`;
+    errEl.classList.remove('hidden'); return;
+  }
+  if (amountCents > S.wallet.balanceCents) {
+    errEl.textContent = 'Insufficient balance.'; errEl.classList.remove('hidden'); return;
+  }
+  if (!account) {
+    errEl.textContent = 'Payout account is required.'; errEl.classList.remove('hidden'); return;
+  }
+
+  const btn = $('withdraw-submit');
+  btn.disabled = true;
+  try {
+    const data = await apiFetch('/wallet/withdraw', {
+      method: 'POST',
+      body: JSON.stringify({ amountCents, method, account }),
+    });
+    S.wallet.balanceCents = data.balanceCents;
+    updateBalanceUI();
+    hide('withdraw-modal');
+    toast(`Withdrawal requested: ${fmtCents(amountCents)}`, 'ok');
+  } catch (e) {
+    errEl.textContent = e.data?.message || e.message || 'Request failed';
+    errEl.classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+$('btn-withdraw')?.addEventListener('click', openWithdrawModal);
+$('withdraw-cancel')?.addEventListener('click', () => hide('withdraw-modal'));
+$('withdraw-submit')?.addEventListener('click', submitWithdraw);
+$('withdraw-modal')?.addEventListener('click', (e) => {
+  if (e.target === $('withdraw-modal')) hide('withdraw-modal');
 });
 
 /* ==================================================================== *
- *  SOCKET
+ *  MATCHING
  * ==================================================================== */
-let socket = null;
-
-function connectSocket() {
-  if (socket) { socket.disconnect(); socket = null; }
-  socket = io(API_URL, {
-    autoConnect: true,
-    transports: ['websocket', 'polling'],
-    auth: { token: S.token },
-    reconnection: true, reconnectionAttempts: Infinity,
-    reconnectionDelay: 700, reconnectionDelayMax: 5000,
-    timeout: 12_000,
-  });
-
-  socket.on('connect', () => { S.connected = true; renderDashboard(); });
-
-  socket.on('connect_error', (err) => {
-    S.connected = false;
-    const msg = err?.message || 'Connection failed';
-    if (msg === 'unauthorized' || msg === 'session_expired') {
-      toast('Session expired. Please sign in again.', 'err');
-      S.token = null; S.user = null; localStorage.removeItem(TOKEN_KEY); render();
-    } else if (msg === 'suspended') {
-      toast('This account has been suspended.', 'err');
-      S.token = null; S.user = null; localStorage.removeItem(TOKEN_KEY); render();
-    } else renderDashboard();
-  });
-
-  socket.on('disconnect', () => {
-    S.connected = false; renderDashboard();
-    if (S.status === 'chatting') toast('Connection lost — reconnecting…', 'err');
-  });
-
-  socket.on('session:ready', (data) => {
-    S.ready = true;
-    S.user.displayName = data.displayName;
-    S.user.gender = data.gender;
-    S.user.matchGender = data.matchGender;
-    S.user.avatarColor = data.avatarColor || S.user.avatarColor;
-    S.user.avatarEmoji = data.avatarEmoji || S.user.avatarEmoji;
-    S.wallet.balanceCents        = data.balanceCents        ?? S.wallet.balanceCents;
-    S.wallet.messageCostCents    = data.messageCostCents    ?? S.wallet.messageCostCents;
-    S.wallet.attachmentCostCents = data.attachmentCostCents ?? S.wallet.attachmentCostCents;
-    S.wallet.depositMinCents     = data.depositMinCents     ?? S.wallet.depositMinCents;
-    S.wallet.depositMaxCents     = data.depositMaxCents     ?? S.wallet.depositMaxCents;
-    renderDashboard();
-    if (S.status === 'chatting') renderChatHeader();
-    if (S.status === 'waiting') socket.emit('match:find');
-  });
-
-  socket.on('wallet:update', (data) => {
-    if (typeof data?.balanceCents === 'number') S.wallet.balanceCents = data.balanceCents;
-    renderDashboard();
-    if (S.status === 'chatting') renderChatHeader();
-    if (data?.deltaCents > 0) toast(`+${fmtCents(data.deltaCents)} added to balance`, 'ok');
-  });
-
-  socket.on('session:replaced', () => {
-    toast('This account is open in another tab. Disconnecting here.', 'err');
-    cleanupRecording();
-    S.token = null; S.user = null; S.chat = null; S.messages = []; S.status = 'idle';
-    pendingAttachment = null; S.replyTo = null; S.editing = null;
-    localStorage.removeItem(TOKEN_KEY); render();
-  });
-
-  socket.on('session:revoked', (data) => {
-    toast(data?.reason === 'suspended' ? 'Account suspended.' : 'Session ended.', 'err');
-    cleanupRecording();
-    S.token = null; S.user = null; S.chat = null; S.messages = []; S.status = 'idle';
-    pendingAttachment = null; S.replyTo = null; S.editing = null;
-    localStorage.removeItem(TOKEN_KEY); render();
-  });
-
-  socket.on('profile:updated', (data) => {
-    S.user.displayName = data.displayName;
-    S.user.avatarColor = data.avatarColor;
-    S.user.avatarEmoji = data.avatarEmoji;
-    renderDashboard();
-    if (S.chat) renderChatHeader();
-  });
-
-  socket.on('match:waiting', () => { S.status = 'waiting'; showScreen('waiting'); });
-  socket.on('match:cancelled', () => { S.status = 'idle'; render(); });
-
-  socket.on('match:found', enterChat);
-  socket.on('chat:state', enterChat);
-
-  socket.on('chat:message', (msg) => {
-    if (!S.chat || msg.chatId !== S.chat.chatId) return;
-    if (S.messages.some((m) => m.id === msg.id)) return;
-    S.messages.push({ ...msg, pending: false });
-    pendingScrollToHit = false;
-    renderMessages();
-
-    if (!msg.self) {
-      if (msg.type === 'text' || msg.type === 'image' || msg.type === 'file' || msg.type === 'audio') {
-        playChime('received');
-        const peer = S.chat.members.find((m) => !m.self);
-        const preview =
-          msg.type === 'image' ? '📷 Image' :
-          msg.type === 'file' ? '📎 File' :
-          msg.type === 'audio' ? '🎤 Voice message' :
-          msg.text;
-        if (!S.notifiedIds.has(msg.id)) {
-          S.notifiedIds.add(msg.id);
-          maybeNotify(peer?.name || 'New message', preview, `veil-${S.chat.chatId}`);
-        }
-        if (document.visibilityState !== 'visible') bumpUnread();
-        socket.emit('msg:read', { chatId: S.chat.chatId, ids: [msg.id] });
-      }
-    } else {
-      playChime('sent');
-    }
-  });
-
-  socket.on('msg:ack', (data) => {
-    if (!S.chat || data.chatId !== S.chat.chatId) return;
-    const idx = S.messages.findIndex((m) => m.clientId && m.clientId === data.clientId);
-    if (idx === -1) return;
-    S.messages[idx] = { ...S.messages[idx], id: data.id, ts: data.ts, status: data.status, pending: false };
-    renderMessages();
-  });
-
-  socket.on('msg:status', (data) => {
-    if (!S.chat || data.chatId !== S.chat.chatId) return;
-    S.messages = S.messages.map((m) => data.ids.includes(m.id) ? { ...m, status: data.status } : m);
-    renderMessages();
-  });
-
-  socket.on('chat:reaction', (data) => {
-    if (!S.chat || data.chatId !== S.chat.chatId) return;
-    const msg = S.messages.find((m) => m.id === data.messageId);
-    if (!msg) return;
-    if (!msg.reactions) msg.reactions = [];
-    const existing = msg.reactions.find((r) => r.emoji === data.emoji);
-    if (data.added) {
-      if (existing) {
-        existing.count++;
-        if (data.userId === S.user.id) existing.mine = true;
-      } else {
-        msg.reactions.push({ emoji: data.emoji, count: 1, mine: data.userId === S.user.id });
-      }
-    } else {
-      if (existing) {
-        existing.count--;
-        if (data.userId === S.user.id) existing.mine = false;
-        if (existing.count <= 0) msg.reactions = msg.reactions.filter((r) => r !== existing);
-      }
-    }
-    msg.reactions.sort((a, b) => b.count - a.count);
-    pendingScrollToHit = false;
-    renderMessages();
-  });
-
-  socket.on('chat:edit', (data) => {
-    if (!S.chat || data.chatId !== S.chat.chatId) return;
-    const msg = S.messages.find((m) => m.id === data.messageId);
-    if (!msg) return;
-    msg.text = data.text;
-    msg.edited = data.editedAt;
-    pendingScrollToHit = false;
-    renderMessages();
-  });
-
-  socket.on('chat:delete', (data) => {
-    if (!S.chat || data.chatId !== S.chat.chatId) return;
-    const msg = S.messages.find((m) => m.id === data.messageId);
-    if (!msg) return;
-    msg.deleted = true;
-    msg.text = '';
-    msg.type = 'deleted';
-    msg.meta = null;
-    msg.reactions = [];
-    pendingScrollToHit = false;
-    renderMessages();
-  });
-
-  socket.on('chat:members', (data) => {
-    if (!S.chat || data.chatId !== S.chat.chatId) return;
-    S.chat.members = data.members;
-    renderChatHeader();
-  });
-
-  socket.on('chat:typing', (data) => {
-    if (!S.chat || data.chatId !== S.chat.chatId) return;
-    if (data.isTyping) {
-      S.typing[data.name] = Date.now();
-      clearTimeout(typingTimers[data.name]);
-      typingTimers[data.name] = setTimeout(() => { delete S.typing[data.name]; renderTyping(); }, 3000);
-    } else {
-      delete S.typing[data.name];
-      clearTimeout(typingTimers[data.name]);
-    }
-    renderTyping();
-  });
-
-  socket.on('chat:peerLeft', (data) => {
-    if (!S.chat || data.chatId !== S.chat.chatId) return;
-    toast(`${data.name} disconnected. Waiting for them…`, 'info');
-    renderChatHeader();
-  });
-
-  socket.on('chat:peerBack', (data) => {
-    if (!S.chat || data.chatId !== S.chat.chatId) return;
-    toast(`${data.name} is back`, 'ok');
-  });
-
-  socket.on('chat:ended', (data) => {
-    if (!S.chat || data.chatId !== S.chat.chatId) return;
-    const messages = {
-      skipped: 'Chat ended', blocked: 'Chat ended (blocked)',
-      peer_timeout: 'The other user did not return',
-      peer_left: 'The other user left', empty: 'Chat ended',
-    };
-    toast(messages[data.reason] || 'Chat ended', 'info');
-    cleanupRecording();
-    closeSearch();
-    closeLightbox();
-    S.chat = null; S.messages = []; S.typing = {}; S.status = 'idle';
-    pendingAttachment = null; S.replyTo = null; S.editing = null;
-    renderAttachmentPreview(); renderReplyBar(); renderEditBar();
-    S.chatsThisSession++;
-    render();
-  });
-
-  socket.on('chat:left', () => {
-    cleanupRecording();
-    closeSearch();
-    closeLightbox();
-    S.chat = null; S.messages = []; S.typing = {}; S.status = 'idle';
-    pendingAttachment = null; S.replyTo = null; S.editing = null;
-    renderAttachmentPreview(); renderReplyBar(); renderEditBar();
-    S.chatsThisSession++;
-    render();
-  });
-
-  socket.on('user:blocked', (data) => toast(`${data.name} blocked`, 'ok'));
-  socket.on('report:submitted', () => toast('Report sent. Thank you.', 'ok'));
-
-  socket.on('app:error', (data) => {
-    const known = {
-      rate_limited: 'Slow down a bit.',
-      not_in_chat: 'That chat is no longer active.',
-      invalid_message: data.message || 'Message error.',
-      invalid_report: data.message || 'Invalid report.',
-      block_failed: data.message || 'Could not block.',
-      attachment_too_large: 'Attachment too large.',
-      attachment_invalid: 'Unsupported attachment.',
-      insufficient_balance: data.message || 'Insufficient balance.',
-    };
-    toast(known[data.code] || data.message || data.code, 'err');
-
-    if (data.code === 'insufficient_balance') {
-      if (data.clientId) {
-        S.messages = S.messages.filter((m) => m.clientId !== data.clientId);
-        pendingScrollToHit = false;
-        renderMessages();
-      }
-      if (Number.isInteger(data.balanceCents)) {
-        S.wallet.balanceCents = data.balanceCents;
-        renderDashboard();
-        if (S.status === 'chatting') renderChatHeader();
-      }
-      return;
-    }
-
-    if (data.code === 'not_in_chat') { S.chat = null; S.messages = []; S.status = 'idle'; render(); }
-  });
-}
+$('btn-find').addEventListener('click', () => {
+  if (!socket || !S.connected) { toast('Not connected', 'err'); return; }
+  socket.emit('match:find');
+});
+$('btn-cancel-search').addEventListener('click', () => {
+  socket?.emit('match:cancel');
+  S.status = 'idle'; render();
+});
+$('btn-next').addEventListener('click', () => {
+  socket?.emit('match:next');
+  S.status = 'waiting'; render();
+});
+$('btn-end').addEventListener('click', () => {
+  socket?.emit('chat:leave');
+});
 
 /* ==================================================================== *
- *  CHAT UI
+ *  CHAT RENDERING
  * ==================================================================== */
-function enterChat(data) {
-  S.chat = { chatId: data.chatId, members: data.members, retentionMinutes: data.retentionMinutes };
-  S.messages = data.messages.map((m) => ({ ...m, pending: false }));
-  S.status = 'chatting';
-  S.typing = {};
-  pendingAttachment = null; S.replyTo = null; S.editing = null;
-  S.search = { query: '', results: [], index: -1, open: false };
-  renderAttachmentPreview(); renderReplyBar(); renderEditBar();
-  Object.keys(typingTimers).forEach((k) => { clearTimeout(typingTimers[k]); delete typingTimers[k]; });
-  ensureNotificationPermission();
-  render();
-  loadDraft();
-  clearUnread();
-}
-
 function renderChatHeader() {
   if (!S.chat) return;
   const peer = S.chat.members.find((m) => !m.self);
-  $('peer-name').textContent = peer?.name || 'Stranger';
-  $('peer-avatar').textContent = peer?.avatarEmoji || (peer?.name || '?')[0].toUpperCase();
-  $('peer-avatar').style.background = ((peer?.avatarColor || '#7c5cff') + '55');
-  $('peer-dot').className = peer?.online ? 'w-2 h-2 rounded-full bg-emerald-400' : 'w-2 h-2 rounded-full bg-slate-500';
-  $('peer-status').textContent = peer?.online ? 'Online' : 'Offline';
-
-  const balEl = $('chat-balance');
-  if (balEl) {
-    balEl.textContent = fmtCents(S.wallet.balanceCents);
-    balEl.className = 'text-xs px-2 py-1 rounded-lg border tabular-nums transition ' +
-      (S.wallet.balanceCents <= 0
-        ? 'bg-red-500/15 border-red-400/30 text-red-200 hover:bg-red-500/25'
-        : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10');
+  if (peer) {
+    $('peer-name').textContent = peer.name || 'Stranger';
+    const av = $('peer-avatar');
+    av.textContent = peer.avatarEmoji || '?';
+    av.style.background = (peer.avatarColor || '#7c5cff') + '33';
+    av.style.color = peer.avatarColor || '#7c5cff';
+    $('peer-dot').className = 'w-2 h-2 rounded-full ' + (peer.online ? 'bg-emerald-400' : 'bg-slate-500');
+    $('peer-status').textContent = peer.online ? 'Online' : 'Offline';
   }
-}
-
-function appendHighlighted(parent, text, query, isCurrent) {
-  if (!query) { parent.textContent = text; return; }
-  const lower = text.toLowerCase();
-  const q = query.toLowerCase();
-  let idx = 0, pos = 0;
-  while (true) {
-    const found = lower.indexOf(q, idx);
-    if (found === -1) break;
-    if (found > pos) parent.appendChild(document.createTextNode(text.slice(pos, found)));
-    const mark = document.createElement('mark');
-    mark.className = 'search-hit' + (isCurrent ? ' current' : '');
-    mark.textContent = text.slice(found, found + q.length);
-    parent.appendChild(mark);
-    idx = found + q.length;
-    pos = idx;
-  }
-  if (pos < text.length) parent.appendChild(document.createTextNode(text.slice(pos)));
+  updateBalanceUI();
 }
 
 function renderMessages() {
-  const container = $('messages');
-  container.innerHTML = '';
-  if (!S.chat) return;
+  const host = $('messages');
+  if (!host) return;
 
-  const searchQ = (S.search.open && S.search.query) ? S.search.query : '';
-  const currentId = (S.search.index >= 0 && S.search.results[S.search.index]) || null;
+  const atBottom = host.scrollHeight - host.scrollTop - host.clientHeight < 80;
+  let lastDateKey = '';
+  const html = [];
 
-  let prev = null;
-  for (let i = 0; i < S.messages.length; i++) {
-    const m = S.messages[i];
-
-    if (m.type !== 'system' && (!prev || !sameDay(prev.ts, m.ts))) {
-      const sep = document.createElement('div');
-      sep.className = 'flex justify-center my-3';
-      sep.innerHTML = `<span class="text-[10px] uppercase tracking-wider text-slate-500 bg-white/5 px-2.5 py-0.5 rounded-full border border-white/5">${esc(dateLabel(m.ts))}</span>`;
-      container.appendChild(sep);
+  for (const m of S.messages) {
+    const dk = dateLabel(m.ts);
+    if (dk !== lastDateKey) {
+      html.push(`<div class="text-center my-3"><span class="text-[11px] text-slate-500 bg-ink-800/70 px-2 py-0.5 rounded-full">${esc(dk)}</span></div>`);
+      lastDateKey = dk;
     }
-
-    const wrap = document.createElement('div');
-    const grouped = prev && prev.type !== 'system' && m.type !== 'system'
-      && prev.author === m.author && prev.self === m.self
-      && Math.abs(m.ts - prev.ts) < 5 * 60 * 1000;
-
-    wrap.className = 'flex ' + (m.type === 'system' ? 'justify-center' : (m.self ? 'justify-end' : 'justify-start'))
-      + ' ' + (m.type === 'system' ? 'mt-2' : (grouped ? 'mt-1' : 'mt-3'));
-    wrap.dataset.msgId = m.id || m.clientId || '';
-
-    if (m.type === 'system') {
-      wrap.innerHTML = `<div class="text-xs text-slate-500 italic px-3 py-1">${esc(m.text)}</div>`;
-      container.appendChild(wrap);
-      prev = m;
-      continue;
-    }
-
-    if (m.deleted) {
-      wrap.innerHTML = `<div class="text-xs text-slate-500 italic px-3 py-1.5 rounded-full bg-white/5 border border-white/5">Message deleted</div>`;
-      container.appendChild(wrap);
-      prev = m;
-      continue;
-    }
-
-    const rawText = typeof m.text === 'string' ? m.text : '';
-    const isDataUrl = rawText.startsWith('data:');
-    let effType = m.type || 'text';
-    if (effType === 'text' && isDataUrl) {
-      effType = rawText.startsWith('data:image/') ? 'image'
-             : rawText.startsWith('data:audio/') ? 'audio'
-             : 'file';
-    }
-    const isAttachment = (effType === 'image' || effType === 'file' || effType === 'audio') && isDataUrl;
-
-    const bubble = document.createElement('div');
-    bubble.className = 'relative max-w-[80%] md:max-w-[60%] rounded-2xl px-4 py-2 animate-fade-in bubble-hover ' +
-      (m.self ? 'bg-accent text-white rounded-br-md' : 'bg-ink-800 border border-white/10 rounded-bl-md');
-    bubble.dataset.msgId = m.id || m.clientId || '';
-
-    if (m.replyTo) {
-      const q = document.createElement('div');
-      q.className = 'mb-2 pl-2 border-l-2 text-xs ' + (m.self ? 'border-white/40 text-white/80' : 'border-accent/60 text-slate-400');
-      q.innerHTML = `<div class="font-medium opacity-90">${esc(m.replyTo.author)}</div><div class="opacity-75 truncate">${esc(m.replyTo.preview)}</div>`;
-      bubble.appendChild(q);
-    }
-
-    if (isAttachment && effType === 'image') {
-      bubble.classList.add('msg-image');
-      const a = document.createElement('a');
-      a.href = rawText; a.dataset.lightbox = '1'; a.title = 'Open image';
-      const img = document.createElement('img');
-      img.src = rawText; img.alt = m.meta?.name || 'image'; img.loading = 'lazy';
-      img.style.maxHeight = '320px';
-      a.appendChild(img); bubble.appendChild(a);
-    } else if (isAttachment && effType === 'file') {
-      bubble.classList.add('msg-file');
-      const a = document.createElement('a');
-      a.href = rawText; a.download = m.meta?.name || 'download';
-      a.className = 'flex items-center gap-2 min-w-0';
-      a.innerHTML = `<div class="w-10 h-10 rounded-lg grid place-items-center text-lg flex-shrink-0 ${m.self ? 'bg-white/20' : 'bg-white/10'}">📎</div>
-        <div class="min-w-0"><div class="text-sm truncate">${esc(m.meta?.name || 'file')}</div>
-        <div class="text-xs opacity-70">${esc(fmtBytes(m.meta?.size || 0))}</div></div>`;
-      bubble.appendChild(a);
-    } else if (isAttachment && effType === 'audio') {
-      const audio = document.createElement('audio');
-      audio.src = rawText; audio.controls = true;
-      audio.style.maxWidth = '260px'; audio.style.height = '36px';
-      bubble.appendChild(audio);
-      const meta = document.createElement('div');
-      meta.className = 'text-xs opacity-70 mt-1';
-      meta.textContent = `Voice message · ${fmtDuration(m.meta?.duration || 0)}`;
-      bubble.appendChild(meta);
-    } else {
-      const text = document.createElement('div');
-      text.className = 'text-sm whitespace-pre-wrap break-words';
-      appendHighlighted(text, rawText, searchQ, (m.id && m.id === currentId));
-      bubble.appendChild(text);
-    }
-
-    if (isAttachment && m.meta?.caption) {
-      const cap = document.createElement('div');
-      cap.className = 'text-sm mt-2 whitespace-pre-wrap break-words';
-      appendHighlighted(cap, m.meta.caption, searchQ, (m.id && m.id === currentId));
-      bubble.appendChild(cap);
-    }
-
-    const meta = document.createElement('div');
-    meta.className = 'text-[10px] mt-1 opacity-70 flex items-center gap-1 flex-wrap ' + (m.self ? 'justify-end' : '');
-    meta.textContent = fmtTime(m.ts);
-    if (m.edited) {
-      const ed = document.createElement('span');
-      ed.textContent = '· edited'; ed.className = 'italic';
-      meta.appendChild(ed);
-    }
-    if (m.self && m.status) {
-      const tick = document.createElement('span');
-      tick.textContent = m.status === 'read' ? '✓✓' : m.status === 'delivered' ? '✓' : '·';
-      if (m.status === 'read') tick.className = 'text-cyan-200';
-      meta.appendChild(tick);
-    }
-    if (m.pending) {
-      const p = document.createElement('span');
-      p.textContent = 'sending…'; p.className = 'italic';
-      meta.appendChild(p);
-    }
-    bubble.appendChild(meta);
-
-    if (m.reactions && m.reactions.length) {
-      const rxRow = document.createElement('div');
-      rxRow.className = 'flex flex-wrap gap-1 mt-1 ' + (m.self ? 'justify-end' : '');
-      for (const r of m.reactions) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'text-xs px-2 py-0.5 rounded-full border transition ' +
-          (r.mine ? 'bg-accent/40 border-accent text-white' : 'bg-white/10 border-white/10 text-slate-200 hover:bg-white/20');
-        btn.textContent = `${r.emoji} ${r.count}`;
-        btn.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          if (m.id && socket) socket.emit('msg:react', { chatId: S.chat.chatId, messageId: m.id, emoji: r.emoji });
-        });
-        rxRow.appendChild(btn);
-      }
-      bubble.appendChild(rxRow);
-    }
-
-    if (m.id) {
-      bubble.addEventListener('contextmenu', (e) => {
-        e.preventDefault(); e.stopPropagation();
-        openMessageMenu(m, e.clientX, e.clientY);
-      });
-      let pressTimer = null;
-      let longPressed = false;
-      bubble.addEventListener('touchstart', (e) => {
-        longPressed = false;
-        const t = e.touches[0];
-        pressTimer = setTimeout(() => {
-          longPressed = true;
-          openMessageMenu(m, t.clientX, t.clientY);
-          if (navigator.vibrate) navigator.vibrate(20);
-        }, 500);
-      }, { passive: true });
-      bubble.addEventListener('touchend', (e) => {
-        clearTimeout(pressTimer);
-        if (longPressed) e.preventDefault();
-      });
-      bubble.addEventListener('touchmove', () => { clearTimeout(pressTimer); });
-    }
-
-    wrap.appendChild(bubble);
-    container.appendChild(wrap);
-    prev = m;
+    html.push(renderMessage(m));
   }
 
-  const el = $('messages');
-  const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-  if (nearBottom) el.scrollTop = el.scrollHeight;
-  updateScrollButton();
+  host.innerHTML = html.join('');
+  attachMessageHandlers();
 
-  if (pendingScrollToHit) {
-    pendingScrollToHit = false;
-    requestAnimationFrame(() => {
-      const hit = document.querySelector('mark.search-hit.current');
-      if (hit) hit.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    });
+  if (atBottom || S.messages.length <= 1) {
+    host.scrollTop = host.scrollHeight;
   }
 }
 
-function renderTyping() {
-  const el = $('typing');
-  const names = Object.keys(S.typing);
-  if (!names.length) { el.classList.add('hidden'); return; }
-  el.classList.remove('hidden');
-  el.textContent = names.length === 1 ? `${names[0]} is typing…` : `${names.slice(0,2).join(', ')} are typing…`;
+function renderMessage(m) {
+  const isSelf = m.self;
+  const align = isSelf ? 'justify-end' : 'justify-start';
+  const bubbleBg = isSelf ? 'bg-accent/20 border-accent/30' : 'bg-ink-800 border-white/10';
+
+  let content = '';
+  if (m.type === 'deleted') {
+    content = `<div class="text-xs italic text-slate-500">Message deleted</div>`;
+  } else if (m.type === 'image') {
+    content = `
+      <div class="msg-image">
+        <img src="${esc(m.text)}" alt="Image" data-lightbox="${esc(m.text)}" class="cursor-pointer max-w-[240px] rounded-xl" />
+        ${m.meta?.caption ? `<div class="text-sm mt-1.5">${esc(m.meta.caption)}</div>` : ''}
+      </div>`;
+  } else if (m.type === 'audio') {
+    content = `
+      <div class="flex items-center gap-2">
+        <audio controls src="${esc(m.text)}" class="max-w-[240px]"></audio>
+      </div>
+      ${m.meta?.duration ? `<div class="text-[10px] text-slate-500 mt-1">${fmtDuration(m.meta.duration)}</div>` : ''}`;
+  } else if (m.type === 'file') {
+    content = `
+      <div class="msg-file flex items-center gap-2 text-sm">
+        📎 <a href="${esc(m.text)}" download="${esc(m.meta?.name || 'file')}" class="underline">${esc(m.meta?.name || 'file')}</a>
+        <span class="text-[10px] text-slate-500">${fmtBytes(m.meta?.size || 0)}</span>
+      </div>`;
+  } else {
+    content = `<div class="text-sm whitespace-pre-wrap break-words">${esc(m.text)}</div>`;
+  }
+
+  const replyHtml = m.replyTo ? `
+    <div class="text-[11px] text-slate-400 border-l-2 border-accent/60 pl-2 mb-1.5">
+      <div class="text-accent-soft text-[10px]">↩ ${esc(m.replyTo.author || '')}</div>
+      <div class="truncate">${esc(m.replyTo.preview || '')}</div>
+    </div>` : '';
+
+  const reactionsHtml = (m.reactions || []).length ? `
+    <div class="flex flex-wrap gap-1 mt-1.5">
+      ${m.reactions.map((r) => `
+        <button class="react-pill text-xs px-1.5 py-0.5 rounded-full border ${r.mine ? 'bg-accent/30 border-accent/50' : 'bg-white/5 border-white/10'}"
+          data-message="${esc(m.id)}" data-emoji="${esc(r.emoji)}">
+          ${esc(r.emoji)} ${r.count}
+        </button>
+      `).join('')}
+    </div>` : '';
+
+  const statusHtml = isSelf && m.status !== 'sent' ? `
+    <span class="text-[10px] text-slate-500 ml-1">${m.status === 'read' ? '✓✓' : '✓'}</span>` : '';
+
+  const editedHtml = m.edited ? `<span class="text-[10px] text-slate-500">edited</span>` : '';
+
+  return `
+    <div class="flex ${align} mb-2 message-row" data-id="${esc(m.id)}">
+      <div class="max-w-[80%] md:max-w-[70%]">
+        ${!isSelf ? `<div class="text-[10px] text-slate-500 mb-0.5 px-1">${esc(m.author || '')}</div>` : ''}
+        <div class="bubble-hover rounded-2xl border px-3 py-2 ${bubbleBg} relative group"
+             data-message="${esc(m.id)}">
+          ${replyHtml}
+          ${content}
+          ${reactionsHtml}
+          <div class="flex items-center gap-1.5 mt-1 text-[10px] text-slate-500">
+            <span>${fmtTime(m.ts)}</span>
+            ${editedHtml}
+            ${statusHtml}
+          </div>
+          <button class="msg-actions absolute -top-2 ${isSelf ? '-left-2' : '-right-2'} w-6 h-6 rounded-full bg-ink-700 border border-white/20 text-xs opacity-0 group-hover:opacity-100 transition"
+            data-message="${esc(m.id)}" title="Actions">⋯</button>
+        </div>
+      </div>
+    </div>`;
 }
 
-function updateScrollButton() {
-  const el = $('messages');
-  const btn = $('scroll-bottom');
-  if (!el || !btn) return;
-  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-  btn.classList.toggle('hidden', atBottom);
-}
-$('scroll-bottom').addEventListener('click', () => {
-  const el = $('messages');
-  el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-});
-
-function openLightbox(src) {
-  $('lightbox-img').src = src;
-  show('lightbox');
-}
-function closeLightbox() {
-  hide('lightbox');
-  $('lightbox-img').removeAttribute('src');
-}
-$('lightbox-close').addEventListener('click', closeLightbox);
-$('lightbox').addEventListener('click', (e) => {
-  if (e.target === $('lightbox')) closeLightbox();
-});
-
-/* ==================================================================== *
- *  MESSAGE ACTION MENU
- * ==================================================================== */
-function openMessageMenu(msg, x, y) {
-  const menu = $('msg-menu');
-  const isOwn = msg.self;
-  const canEdit = isOwn && msg.type === 'text' && !msg.deleted;
-  const canDelete = isOwn && !msg.deleted;
-  const canCopy = msg.type === 'text' && msg.text && !msg.deleted;
-
-  const quickReactions = QUICK_REACTIONS.map((e) =>
-    `<button type="button" data-emoji="${e}" class="w-9 h-9 text-xl hover:bg-white/10 rounded-lg transition">${e}</button>`
-  ).join('');
-
-  const actions = [];
-  actions.push(`<button type="button" data-action="reply" class="w-full text-left px-3 py-2 text-sm hover:bg-white/10 rounded-lg">↩️ Reply</button>`);
-  if (canCopy) actions.push(`<button type="button" data-action="copy" class="w-full text-left px-3 py-2 text-sm hover:bg-white/10 rounded-lg">📋 Copy</button>`);
-  if (canEdit) actions.push(`<button type="button" data-action="edit" class="w-full text-left px-3 py-2 text-sm hover:bg-white/10 rounded-lg">✏️ Edit</button>`);
-  if (canDelete) actions.push(`<button type="button" data-action="delete" class="w-full text-left px-3 py-2 text-sm text-red-300 hover:bg-red-500/20 rounded-lg">🗑️ Delete</button>`);
-
-  menu.innerHTML = `
-    <div class="card p-1.5 flex items-center gap-0.5 mb-1">${quickReactions}</div>
-    <div class="card p-1.5 space-y-0.5">${actions.join('')}</div>
-  `;
-
-  const menuW = 260, menuH = 180;
-  const px = Math.min(x, window.innerWidth - menuW - 10);
-  const py = Math.min(y, window.innerHeight - menuH - 10);
-  menu.style.left = `${Math.max(10, px)}px`;
-  menu.style.top = `${Math.max(10, py)}px`;
-
-  show('msg-menu');
-
-  menu.querySelectorAll('[data-emoji]').forEach((b) => {
-    b.addEventListener('click', () => {
-      socket.emit('msg:react', { chatId: S.chat.chatId, messageId: msg.id, emoji: b.dataset.emoji });
-      closeMessageMenu();
+function attachMessageHandlers() {
+  document.querySelectorAll('[data-lightbox]').forEach((img) => {
+    img.addEventListener('click', () => {
+      $('lightbox-img').src = img.getAttribute('data-lightbox');
+      show('lightbox');
     });
   });
 
-  menu.querySelectorAll('[data-action]').forEach((b) => {
+  document.querySelectorAll('.msg-actions').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openMessageMenu(btn.getAttribute('data-message'), btn);
+    });
+  });
+
+  document.querySelectorAll('.react-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      socket?.emit('msg:react', {
+        chatId: S.chat?.chatId,
+        messageId: btn.getAttribute('data-message'),
+        emoji: btn.getAttribute('data-emoji'),
+      });
+    });
+  });
+
+  /* Mark visible messages as read */
+  markVisibleAsRead();
+}
+
+function markVisibleAsRead() {
+  if (!socket || !S.chat) return;
+  const host = $('messages');
+  if (!host) return;
+  const hostRect = host.getBoundingClientRect();
+  const unread = [];
+  document.querySelectorAll('.message-row').forEach((row) => {
+    const id = row.getAttribute('data-id');
+    const msg = S.messages.find((m) => m.id === id);
+    if (!msg || msg.self || msg.status === 'read') return;
+    const rect = row.getBoundingClientRect();
+    if (rect.top < hostRect.bottom && rect.bottom > hostRect.top) {
+      unread.push(id);
+    }
+  });
+  if (unread.length) socket.emit('msg:read', { chatId: S.chat.chatId, ids: unread });
+}
+
+function openMessageMenu(messageId, anchor) {
+  const msg = S.messages.find((m) => m.id === messageId);
+  if (!msg) return;
+  const menu = $('msg-menu');
+  const rect = anchor.getBoundingClientRect();
+
+  const items = [];
+  items.push(`<button data-action="reply" data-message="${esc(messageId)}">↩ Reply</button>`);
+  if (msg.self && msg.type === 'text' && !msg.deleted) {
+    items.push(`<button data-action="edit" data-message="${esc(messageId)}">✏️ Edit</button>`);
+  }
+  if (msg.self && !msg.deleted) {
+    items.push(`<button data-action="delete" data-message="${esc(messageId)}">🗑 Delete</button>`);
+  }
+  items.push(`<button data-action="report" data-message="${esc(messageId)}">🚩 Report</button>`);
+  QUICK_REACTIONS.forEach((emoji) => {
+    items.push(`<button data-action="react" data-emoji="${esc(emoji)}" data-message="${esc(messageId)}">${emoji}</button>`);
+  });
+
+  menu.innerHTML = `<div class="card p-1.5 flex flex-col gap-0.5 text-sm min-w-[160px]">${items.join('')}</div>`;
+  menu.style.left = Math.min(rect.left, window.innerWidth - 180) + 'px';
+  menu.style.top = Math.min(rect.bottom + 4, window.innerHeight - 260) + 'px';
+  menu.classList.remove('hidden');
+
+  menu.querySelectorAll('button').forEach((b) => {
+    b.className = 'text-left px-3 py-1.5 rounded-lg hover:bg-white/10 transition';
     b.addEventListener('click', () => {
-      const a = b.dataset.action;
-      closeMessageMenu();
-      if (a === 'reply') startReply(msg);
-      else if (a === 'copy') { navigator.clipboard?.writeText(msg.text || '').then(() => toast('Copied', 'ok')).catch(() => {}); }
-      else if (a === 'edit') startEdit(msg);
-      else if (a === 'delete') confirmDelete(msg);
+      const action = b.getAttribute('data-action');
+      const id = b.getAttribute('data-message');
+      const emoji = b.getAttribute('data-emoji');
+      hide('msg-menu');
+
+      if (action === 'reply') startReply(id);
+      else if (action === 'edit') startEdit(id);
+      else if (action === 'delete') socket?.emit('msg:delete', { chatId: S.chat.chatId, messageId: id });
+      else if (action === 'report') startReport(id);
+      else if (action === 'react') socket?.emit('msg:react', { chatId: S.chat.chatId, messageId: id, emoji });
     });
   });
 
   setTimeout(() => {
-    document.addEventListener('click', closeOnOutside, { once: true });
+    document.addEventListener('click', closeMenuOnce);
   }, 0);
 }
-
-function closeOnOutside(ev) {
-  const menu = $('msg-menu');
-  if (menu.contains(ev.target)) return;
-  closeMessageMenu();
-}
-
-function closeMessageMenu() {
+function closeMenuOnce() {
   hide('msg-menu');
-  $('msg-menu').innerHTML = '';
-  document.removeEventListener('click', closeOnOutside);
+  document.removeEventListener('click', closeMenuOnce);
 }
 
 /* ==================================================================== *
- *  REPLY / EDIT
+ *  REPLY / EDIT / REPORT
  * ==================================================================== */
-function startReply(msg) {
-  let preview;
-  if (msg.type === 'image') preview = '[Image]';
-  else if (msg.type === 'file') preview = '[File]';
-  else if (msg.type === 'audio') preview = '[Voice message]';
-  else preview = (msg.text || '').slice(0, 100);
-
-  S.replyTo = { id: msg.id, author: msg.author, preview };
-  S.editing = null;
-  renderReplyBar(); renderEditBar();
-  inputEl.focus();
-}
-
-function renderReplyBar() {
-  if (!S.replyTo) { hide('reply-bar'); return; }
-  $('reply-author').textContent = S.replyTo.author;
-  $('reply-preview').textContent = S.replyTo.preview;
+function startReply(messageId) {
+  const msg = S.messages.find((m) => m.id === messageId);
+  if (!msg) return;
+  S.replyTo = messageId;
+  $('reply-author').textContent = msg.self ? 'You' : msg.author || 'Stranger';
+  const preview =
+    msg.type === 'image' ? '[Image]'
+    : msg.type === 'audio' ? '[Voice message]'
+    : msg.type === 'file' ? '[File]'
+    : (msg.text || '').slice(0, 80);
+  $('reply-preview').textContent = preview;
   show('reply-bar');
-  updateSendButtonLabel();
-}
-
-$('reply-cancel').addEventListener('click', () => {
-  S.replyTo = null;
-  renderReplyBar();
-  updateSendButtonLabel();
-});
-
-function startEdit(msg) {
-  S.editing = { id: msg.id, originalText: msg.text };
-  S.replyTo = null;
-  inputEl.value = msg.text;
-  inputEl.style.height = 'auto';
-  inputEl.style.height = Math.min(inputEl.scrollHeight, 128) + 'px';
-  renderReplyBar(); renderEditBar();
   inputEl.focus();
-  updateSendButtonLabel();
 }
+$('reply-cancel').addEventListener('click', () => {
+  S.replyTo = null; hide('reply-bar');
+});
 
-function renderEditBar() {
-  if (!S.editing) { hide('edit-bar'); return; }
-  $('edit-preview').textContent = S.editing.originalText.slice(0, 100);
+function startEdit(messageId) {
+  const msg = S.messages.find((m) => m.id === messageId);
+  if (!msg || !msg.self || msg.type !== 'text') return;
+  S.editing = messageId;
+  inputEl.value = msg.text || '';
+  $('edit-preview').textContent = (msg.text || '').slice(0, 80);
   show('edit-bar');
-  updateSendButtonLabel();
+  inputEl.focus();
+  autoGrow();
 }
-
 $('edit-cancel').addEventListener('click', () => {
-  S.editing = null;
-  inputEl.value = '';
-  inputEl.style.height = 'auto';
-  renderEditBar();
-  updateSendButtonLabel();
+  S.editing = null; inputEl.value = ''; hide('edit-bar'); autoGrow();
 });
 
-function updateSendButtonLabel() {
-  $('btn-send').textContent = S.editing ? 'Save' : 'Send';
-}
-
-function confirmDelete(msg) {
+function startReport(messageId) {
   openModal({
-    title: 'Delete message?',
-    body: 'This will show "message deleted" to both sides. It cannot be undone.',
-    fields: '',
-    confirmText: 'Delete',
-    onConfirm: () => {
-      socket.emit('msg:delete', { chatId: S.chat.chatId, messageId: msg.id });
-      closeModal();
-    },
-  });
-  $('modal-confirm').className = 'btn-danger';
-}
-
-/* ==================================================================== *
- *  SEARCH
- * ==================================================================== */
-$('btn-search').addEventListener('click', () => {
-  if (S.search.open) closeSearch(); else openSearch();
-});
-
-function openSearch() {
-  S.search.open = true;
-  S.search.query = ''; S.search.results = []; S.search.index = -1;
-  show('search-bar');
-  $('search-input').value = '';
-  $('search-count').textContent = '0/0';
-  $('search-input').focus();
-  pendingScrollToHit = false;
-  renderMessages();
-}
-
-function closeSearch() {
-  S.search.open = false;
-  S.search.query = ''; S.search.results = []; S.search.index = -1;
-  hide('search-bar');
-  pendingScrollToHit = false;
-  renderMessages();
-}
-
-function runSearch() {
-  const q = $('search-input').value.trim().toLowerCase();
-  S.search.query = q;
-  if (!q) { S.search.results = []; S.search.index = -1; }
-  else {
-    S.search.results = S.messages
-      .filter((m) => {
-        if (m.deleted) return false;
-        const hay = (m.text || '') + ' ' + (m.meta?.caption || '');
-        return hay.toLowerCase().includes(q);
-      })
-      .map((m) => m.id || m.clientId);
-    S.search.index = S.search.results.length > 0 ? 0 : -1;
-  }
-  updateSearchCount();
-  pendingScrollToHit = S.search.results.length > 0;
-  renderMessages();
-}
-
-function updateSearchCount() {
-  const total = S.search.results.length;
-  const cur = S.search.index >= 0 ? S.search.index + 1 : 0;
-  $('search-count').textContent = `${cur}/${total}`;
-}
-
-function gotoSearchResult(delta) {
-  const total = S.search.results.length;
-  if (!total) return;
-  S.search.index = (S.search.index + delta + total) % total;
-  updateSearchCount();
-  pendingScrollToHit = true;
-  renderMessages();
-}
-
-$('search-input').addEventListener('input', debounce(runSearch, 150));
-$('search-prev').addEventListener('click', () => gotoSearchResult(-1));
-$('search-next').addEventListener('click', () => gotoSearchResult(1));
-$('search-close').addEventListener('click', closeSearch);
-
-function debounce(fn, ms) {
-  let t;
-  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
-}
-
-/* ==================================================================== *
- *  ATTACHMENTS
- * ==================================================================== */
-function readAsDataURL(file) {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(r.result);
-    r.onerror = () => reject(r.error || new Error('read failed'));
-    r.readAsDataURL(file);
-  });
-}
-
-function compressImage(file, maxDim, quality) {
-  return readAsDataURL(file).then((dataUrl) => new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      try {
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          const ratio = Math.min(maxDim / width, maxDim / height);
-          width = Math.round(width * ratio);
-          height = Math.round(height * ratio);
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width; canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, width, height);
-        const outMime = (file.type === 'image/png' || file.type === 'image/gif') ? 'image/png' : 'image/jpeg';
-        const outUrl = canvas.toDataURL(outMime, quality);
-        const base64Part = outUrl.split(',')[1] || '';
-        const size = Math.floor(base64Part.length * 3 / 4);
-        resolve({ dataUrl: outUrl, mime: outMime, size });
-      } catch {
-        resolve({ dataUrl, mime: file.type, size: file.size });
-      }
-    };
-    img.onerror = () => resolve({ dataUrl, mime: file.type, size: file.size });
-    img.src = dataUrl;
-  }));
-}
-
-function renderAttachmentPreview() {
-  const el = $('attachment-preview');
-  el.innerHTML = '';
-  if (!pendingAttachment) { el.classList.add('hidden'); return; }
-  el.classList.remove('hidden');
-
-  const { kind, dataUrl, name, size } = pendingAttachment;
-  const thumb = document.createElement('div');
-  thumb.className = 'w-12 h-12 rounded-lg overflow-hidden bg-ink-800 flex-shrink-0 grid place-items-center';
-  if (kind === 'image') {
-    const img = document.createElement('img');
-    img.src = dataUrl; img.alt = name; img.className = 'w-full h-full object-cover';
-    thumb.appendChild(img);
-  } else {
-    const s = document.createElement('span');
-    s.className = 'text-lg'; s.textContent = '📎';
-    thumb.appendChild(s);
-  }
-
-  const info = document.createElement('div');
-  info.className = 'flex-1 min-w-0';
-  info.innerHTML = `<div class="text-sm truncate">${esc(name)}</div><div class="text-xs text-slate-400">${esc(fmtBytes(size))}</div>`;
-
-  const remove = document.createElement('button');
-  remove.type = 'button';
-  remove.className = 'btn-ghost !px-2 !py-1 text-xs';
-  remove.textContent = '✕';
-  remove.addEventListener('click', () => { pendingAttachment = null; renderAttachmentPreview(); inputEl.focus(); });
-
-  el.appendChild(thumb); el.appendChild(info); el.appendChild(remove);
-}
-
-async function handleFileSelect(file) {
-  if (!file) return;
-  if (!S.chat) { toast('Join a chat first', 'err'); return; }
-
-  const isImage = file.type.startsWith('image/');
-  const limit = isImage ? MAX_IMAGE_BYTES : MAX_FILE_BYTES;
-
-  if (file.size === 0) { toast('Empty file', 'err'); return; }
-  if (file.size > limit) {
-    toast(`File too large. Max ${fmtBytes(limit)} for ${isImage ? 'images' : 'files'}.`, 'err');
-    return;
-  }
-
-  try {
-    let dataUrl, mime, size, kind;
-    if (isImage) {
-      const out = await compressImage(file, IMAGE_MAX_DIM, IMAGE_QUALITY);
-      dataUrl = out.dataUrl; mime = out.mime; size = out.size; kind = 'image';
-    } else {
-      dataUrl = await readAsDataURL(file);
-      mime = file.type || 'application/octet-stream';
-      size = file.size; kind = 'file';
-    }
-    pendingAttachment = { kind, dataUrl, mime, size, name: file.name || (kind === 'image' ? 'image' : 'file') };
-    renderAttachmentPreview();
-    inputEl.focus();
-  } catch (err) {
-    console.error(err); toast('Could not read file', 'err');
-  }
-}
-
-$('btn-attach').addEventListener('click', () => $('file-input').click());
-$('file-input').addEventListener('change', (e) => {
-  const file = e.target.files?.[0];
-  e.target.value = '';
-  if (file) handleFileSelect(file);
-});
-
-inputEl.addEventListener('paste', (e) => {
-  const items = e.clipboardData?.items || [];
-  for (const item of items) {
-    if (item.kind === 'file') {
-      const file = item.getAsFile();
-      if (file) { e.preventDefault(); handleFileSelect(file); return; }
-    }
-  }
-});
-
-const chatScreenEl = $('screen-chat');
-let dragCounter = 0;
-chatScreenEl.addEventListener('dragenter', (e) => {
-  if (!e.dataTransfer?.types?.includes('Files')) return;
-  e.preventDefault(); dragCounter++; chatScreenEl.classList.add('drop-active');
-});
-chatScreenEl.addEventListener('dragover', (e) => {
-  if (!e.dataTransfer?.types?.includes('Files')) return;
-  e.preventDefault();
-});
-chatScreenEl.addEventListener('dragleave', () => {
-  dragCounter = Math.max(0, dragCounter - 1);
-  if (dragCounter === 0) chatScreenEl.classList.remove('drop-active');
-});
-chatScreenEl.addEventListener('drop', (e) => {
-  if (!e.dataTransfer?.files?.length) return;
-  e.preventDefault(); dragCounter = 0;
-  chatScreenEl.classList.remove('drop-active');
-  const file = e.dataTransfer.files[0];
-  if (file) handleFileSelect(file);
-});
-
-/* ==================================================================== *
- *  VOICE MESSAGES
- * ==================================================================== */
-$('btn-voice').addEventListener('click', startVoiceRecording);
-
-async function startVoiceRecording() {
-  if (!S.chat) { toast('Join a chat first', 'err'); return; }
-  if (S.recording) return;
-
-  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-    toast('Voice recording is not supported in this browser', 'err');
-    return;
-  }
-
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const preferred = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
-    const mimeType = preferred.find((t) => MediaRecorder.isTypeSupported(t));
-    const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-
-    const chunks = [];
-    recorder.ondataavailable = (ev) => { if (ev.data.size > 0) chunks.push(ev.data); };
-    recorder.onstop = () => {
-      stream.getTracks().forEach((t) => t.stop());
-      if (S.recording?.cancelled) { S.recording = null; return; }
-      const duration = (Date.now() - S.recording.startTime) / 1000;
-      const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-      S.recording = null;
-      finalizeVoiceBlob(blob, duration);
-    };
-
-    S.recording = { recorder, stream, chunks, startTime: Date.now(), timerId: null, cancelled: false };
-    recorder.start();
-    playChime('record');
-
-    hide('composer');
-    show('voice-bar');
-    $('voice-timer').textContent = '0:00';
-    S.recording.timerId = setInterval(() => {
-      const elapsed = (Date.now() - S.recording.startTime) / 1000;
-      $('voice-timer').textContent = fmtDuration(elapsed);
-      if (elapsed >= MAX_VOICE_SECONDS) stopVoiceRecording(false);
-    }, 200);
-
-  } catch (err) {
-    console.error(err);
-    toast('Microphone access denied', 'err');
-  }
-}
-
-$('voice-cancel').addEventListener('click', () => stopVoiceRecording(true));
-$('voice-send').addEventListener('click', () => stopVoiceRecording(false));
-
-function stopVoiceRecording(cancel) {
-  if (!S.recording) return;
-  S.recording.cancelled = cancel;
-  clearInterval(S.recording.timerId);
-  try { S.recording.recorder.stop(); } catch {}
-  hide('voice-bar');
-  show('composer');
-}
-
-function cleanupRecording() {
-  if (!S.recording) return;
-  clearInterval(S.recording.timerId);
-  S.recording.cancelled = true;
-  try { S.recording.recorder.stop(); } catch {}
-  try { S.recording.stream.getTracks().forEach((t) => t.stop()); } catch {}
-  S.recording = null;
-  hide('voice-bar');
-  show('composer');
-}
-
-async function finalizeVoiceBlob(blob, duration) {
-  if (blob.size > MAX_AUDIO_BYTES) {
-    toast(`Voice message too large (max ${fmtBytes(MAX_AUDIO_BYTES)})`, 'err');
-    return;
-  }
-  try {
-    const dataUrl = await readAsDataURL(blob);
-    const base64Part = dataUrl.split(',')[1] || '';
-    const size = Math.floor(base64Part.length * 3 / 4);
-    const mime = blob.type || 'audio/webm';
-
-    const clientId = 'c_' + Math.random().toString(36).slice(2) + Date.now();
-    const meta = { name: 'voice-message', size, mime, duration: Math.round(duration * 100) / 100 };
-    const msg = {
-      id: null, clientId, chatId: S.chat.chatId, author: S.user.displayName, self: true,
-      text: dataUrl, type: 'audio', meta,
-      ts: Date.now(), status: 'sent', pending: true, reactions: [],
-    };
-    S.messages.push(msg);
-    pendingScrollToHit = false;
-    renderMessages();
-    socket.emit('msg:send', { chatId: S.chat.chatId, text: dataUrl, type: 'audio', meta, clientId });
-  } catch (err) {
-    console.error(err);
-    toast('Could not process voice message', 'err');
-  }
-}
-
-/* ==================================================================== *
- *  ACTIONS
- * ==================================================================== */
-$('btn-find').addEventListener('click', () => socket.emit('match:find'));
-$('btn-cancel-search').addEventListener('click', () => socket.emit('match:cancel'));
-$('btn-next').addEventListener('click', () => { if (S.chat) S.chatsThisSession++; socket.emit('match:next'); });
-$('btn-end').addEventListener('click', () => { if (S.chat) S.chatsThisSession++; socket.emit('chat:leave'); });
-$('btn-block').addEventListener('click', () => {
-  if (!S.chat) return;
-  socket.emit('user:block', { chatId: S.chat.chatId });
-});
-
-$('btn-report').addEventListener('click', () => {
-  if (!S.chat) return;
-  const peerMessages = S.messages.filter((m) => !m.self && m.id).map((m) => m.id);
-  openModal({
-    title: 'Report this user',
-    body: 'Only the reported message excerpts and your reason are stored. Your identity is hashed.',
-    fields: `<textarea id="modal-report-input" rows="3" maxlength="200"
-      class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent"
-      placeholder="What happened?"></textarea>`,
-    confirmText: 'Send report',
-    onConfirm: () => {
-      const reason = $('modal-report-input')?.value?.trim();
+    title: 'Report user',
+    body: 'Describe the problem. Up to 5 selected messages will be shared with moderators.',
+    fields: `
+      <textarea id="m-reason" rows="3" placeholder="What happened?"
+        class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-accent"></textarea>
+    `,
+    onConfirm: async () => {
+      const reason = $('m-reason').value.trim();
       if (!reason) { toast('Please describe the problem', 'err'); return; }
-      socket.emit('report:user', { chatId: S.chat.chatId, reason, messageIds: peerMessages.slice(-5) });
-      closeModal();
+      socket?.emit('report:user', {
+        chatId: S.chat?.chatId,
+        reason,
+        messageIds: messageId ? [messageId] : [],
+      });
     },
   });
-  $('modal-confirm').className = 'btn-primary';
-});
-
-$('btn-emoji').addEventListener('click', () => {
-  const picker = document.createElement('div');
-  picker.className = 'fixed bottom-20 left-4 md:left-auto md:right-4 card p-2 z-50 w-[320px] max-w-[calc(100vw-2rem)]';
-  const categories = Object.keys(EMOJI_CATEGORIES);
-  picker.innerHTML = `
-    <div class="flex items-center gap-1 mb-2 border-b border-white/10 pb-2 overflow-x-auto scrollbar-thin">
-      ${categories.map((c, i) => `<button type="button" data-cat="${c}" class="px-2 py-1 rounded text-xs whitespace-nowrap ${i === 0 ? 'bg-accent/30 text-white' : 'text-slate-400 hover:bg-white/10'}">${c}</button>`).join('')}
-    </div>
-    <div class="grid grid-cols-8 gap-1 max-h-64 overflow-y-auto scrollbar-thin" id="emoji-grid"></div>
-  `;
-
-  document.body.appendChild(picker);
-  const grid = picker.querySelector('#emoji-grid');
-
-  function renderCategory(cat) {
-    grid.innerHTML = '';
-    for (const e of EMOJI_CATEGORIES[cat]) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'w-9 h-9 text-xl hover:bg-white/10 rounded-lg transition';
-      b.textContent = e;
-      b.addEventListener('click', () => {
-        const start = inputEl.selectionStart ?? inputEl.value.length;
-        const end = inputEl.selectionEnd ?? inputEl.value.length;
-        inputEl.value = inputEl.value.slice(0, start) + e + inputEl.value.slice(end);
-        inputEl.selectionStart = inputEl.selectionEnd = start + e.length;
-        picker.remove();
-        inputEl.focus();
-        saveDraft();
-      });
-      grid.appendChild(b);
-    }
-  }
-
-  picker.querySelectorAll('[data-cat]').forEach((b) => {
-    b.addEventListener('click', () => {
-      picker.querySelectorAll('[data-cat]').forEach((x) => {
-        x.className = 'px-2 py-1 rounded text-xs whitespace-nowrap text-slate-400 hover:bg-white/10';
-      });
-      b.className = 'px-2 py-1 rounded text-xs whitespace-nowrap bg-accent/30 text-white';
-      renderCategory(b.dataset.cat);
-    });
-  });
-
-  renderCategory(categories[0]);
-
-  const close = (ev) => {
-    if (!picker.contains(ev.target) && ev.target !== $('btn-emoji')) {
-      picker.remove();
-      document.removeEventListener('click', close);
-    }
-  };
-  setTimeout(() => document.addEventListener('click', close), 0);
-});
+}
 
 /* ==================================================================== *
  *  COMPOSER
  * ==================================================================== */
-let typingTimeout = null;
-const saveDraftDebounced = debounce(saveDraft, 250);
-
-inputEl.addEventListener('input', () => {
-  if (!S.chat) return;
+function autoGrow() {
   inputEl.style.height = 'auto';
   inputEl.style.height = Math.min(inputEl.scrollHeight, 128) + 'px';
-  saveDraftDebounced();
-  socket.emit('typing', { chatId: S.chat.chatId, isTyping: true });
-  clearTimeout(typingTimeout);
-  typingTimeout = setTimeout(() => {
-    socket.emit('typing', { chatId: S.chat.chatId, isTyping: false });
-  }, 1500);
-});
+}
+inputEl.addEventListener('input', () => { autoGrow(); saveDraft(); });
 
-inputEl.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
-  if (e.key === 'Escape') {
-    if (S.editing) { $('edit-cancel').click(); }
-    else if (S.replyTo) { $('reply-cancel').click(); }
-  }
-});
-$('composer').addEventListener('submit', (e) => { e.preventDefault(); sendMessage(); });
-
-function sendMessage() {
-  if (!S.chat) return;
-
-  if (!S.editing) {
-    const cost = pendingAttachment
-      ? S.wallet.attachmentCostCents
-      : S.wallet.messageCostCents;
-    if (cost > 0 && (S.wallet.balanceCents || 0) < cost) {
-      toast(`Insufficient balance — need ${fmtCents(cost)}`, 'err');
-      openDepositModal();
-      return;
-    }
-  }
+$('composer').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!socket || !S.chat) return;
+  const text = inputEl.value.trim();
 
   if (S.editing) {
-    const text = inputEl.value.trim();
-    if (!text) return;
-    if (text === S.editing.originalText) { $('edit-cancel').click(); return; }
-    socket.emit('msg:edit', { chatId: S.chat.chatId, messageId: S.editing.id, text });
-    const msg = S.messages.find((m) => m.id === S.editing.id);
-    if (msg) { msg.text = text; msg.edited = Date.now(); pendingScrollToHit = false; renderMessages(); }
-    S.editing = null;
-    inputEl.value = '';
-    inputEl.style.height = 'auto';
-    saveDraft();
-    renderEditBar();
-    updateSendButtonLabel();
-    inputEl.focus();
+    if (!text) { toast('Message is empty', 'err'); return; }
+    socket.emit('msg:edit', { chatId: S.chat.chatId, messageId: S.editing, text });
+    S.editing = null; inputEl.value = ''; hide('edit-bar'); autoGrow(); saveDraft();
     return;
   }
 
-  const caption = inputEl.value.trim();
-  const att = pendingAttachment;
-  if (!caption && !att) return;
+  if (!text) return;
 
-  const clientId = 'c_' + Math.random().toString(36).slice(2) + Date.now();
-  const replyTo = S.replyTo;
-
-  if (att) {
-    const meta = { name: att.name, size: att.size, mime: att.mime };
-    if (caption) meta.caption = caption;
-    const msg = {
-      id: null, clientId, chatId: S.chat.chatId, author: S.user.displayName, self: true,
-      text: att.dataUrl, type: att.kind, meta,
-      ts: Date.now(), status: 'sent', pending: true, reactions: [],
-    };
-    if (replyTo) msg.replyTo = replyTo;
-    S.messages.push(msg);
-    pendingScrollToHit = false;
-    renderMessages();
-    const payload = { chatId: S.chat.chatId, text: att.dataUrl, type: att.kind, meta, clientId };
-    if (replyTo) payload.replyTo = replyTo.id;
-    socket.emit('msg:send', payload);
-    pendingAttachment = null;
-    renderAttachmentPreview();
-  } else {
-    const msg = {
-      id: null, clientId, chatId: S.chat.chatId, author: S.user.displayName, self: true,
-      text: caption, ts: Date.now(), type: 'text', status: 'sent', pending: true, reactions: [],
-    };
-    if (replyTo) msg.replyTo = replyTo;
-    S.messages.push(msg);
-    pendingScrollToHit = false;
-    renderMessages();
-    const payload = { chatId: S.chat.chatId, text: caption, clientId };
-    if (replyTo) payload.replyTo = replyTo.id;
-    socket.emit('msg:send', payload);
-  }
-
-  socket.emit('typing', { chatId: S.chat.chatId, isTyping: false });
+  const payload = {
+    chatId: S.chat.chatId,
+    type: 'text',
+    text,
+    clientId: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+    replyTo: S.replyTo || null,
+  };
+  socket.emit('msg:send', payload);
   inputEl.value = '';
-  inputEl.style.height = 'auto';
-  saveDraft();
-  S.replyTo = null;
-  renderReplyBar();
-  inputEl.focus();
+  S.replyTo = null; hide('reply-bar');
+  autoGrow(); saveDraft();
+  playChime('sent');
+});
+
+inputEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    $('composer').requestSubmit();
+  }
+});
+
+/* ==================================================================== *
+ *  TYPING
+ * ==================================================================== */
+let typingTimer = null;
+inputEl.addEventListener('input', () => {
+  if (!socket || !S.chat) return;
+  if (!typingTimer) {
+    socket.emit('typing', { chatId: S.chat.chatId, isTyping: true });
+  }
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => {
+    typingTimer = null;
+    socket?.emit('typing', { chatId: S.chat.chatId, isTyping: false });
+  }, 2000);
+});
+
+/* ==================================================================== *
+ *  ATTACHMENTS
+ * ==================================================================== */
+$('btn-attach').addEventListener('click', () => $('file-input').click());
+$('file-input').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+
+  if (file.type.startsWith('image/')) {
+    if (file.size > MAX_IMAGE_BYTES) { toast(`Image must be under ${fmtBytes(MAX_IMAGE_BYTES)}`, 'err'); return; }
+    const dataUrl = await compressImage(file);
+    sendAttachment('image', dataUrl, { name: file.name });
+  } else {
+    if (file.size > MAX_FILE_BYTES) { toast(`File must be under ${fmtBytes(MAX_FILE_BYTES)}`, 'err'); return; }
+    const dataUrl = await fileToDataUrl(file);
+    sendAttachment('file', dataUrl, { name: file.name });
+  }
+});
+
+function sendAttachment(type, dataUrl, meta) {
+  if (!socket || !S.chat) return;
+  socket.emit('msg:send', {
+    chatId: S.chat.chatId,
+    type,
+    text: dataUrl,
+    meta,
+    replyTo: S.replyTo || null,
+    clientId: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+  });
+  S.replyTo = null; hide('reply-bar');
+}
+
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function compressImage(file) {
+  const dataUrl = await fileToDataUrl(file);
+  const img = await new Promise((resolve, reject) => {
+    const i = new Image();
+    i.onload = () => resolve(i);
+    i.onerror = reject;
+    i.src = dataUrl;
+  });
+  const scale = Math.min(1, IMAGE_MAX_DIM / Math.max(img.width, img.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(img.width * scale);
+  canvas.height = Math.round(img.height * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', IMAGE_QUALITY);
 }
 
 /* ==================================================================== *
- *  MODAL
+ *  VOICE RECORDING
  * ==================================================================== */
-let modalOnConfirm = null;
-function openModal({ title, body, fields, confirmText = 'Confirm', onConfirm }) {
-  $('modal-title').textContent = title;
+let mediaRecorder = null;
+let recordedChunks = [];
+let recordStart = 0;
+let recordTimer = null;
+
+$('btn-voice').addEventListener('click', async () => {
+  if (S.recording) { stopRecording(true); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    recordedChunks = [];
+    mediaRecorder = new MediaRecorder(stream);
+    mediaRecorder.ondataavailable = (e) => { if (e.data.size) recordedChunks.push(e.data); };
+    mediaRecorder.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      if (!S.recording?.send) return;
+      const blob = new Blob(recordedChunks, { type: 'audio/webm' });
+      if (blob.size > MAX_AUDIO_BYTES) { toast(`Voice too large (${fmtBytes(blob.size)})`, 'err'); return; }
+      const dataUrl = await new Promise((resolve) => {
+        const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(blob);
+      });
+      sendAttachment('audio', dataUrl, { name: 'voice.webm', duration: S.recording.duration });
+    };
+    mediaRecorder.start();
+    recordStart = Date.now();
+    S.recording = { send: false, duration: 0 };
+    show('voice-bar');
+    playChime('record');
+    recordTimer = setInterval(() => {
+      const s = Math.floor((Date.now() - recordStart) / 1000);
+      S.recording.duration = s;
+      $('voice-timer').textContent = fmtDuration(s);
+      if (s >= MAX_VOICE_SECONDS) stopRecording(true);
+    }, 200);
+  } catch {
+    toast('Microphone access denied', 'err');
+  }
+});
+
+function stopRecording(send) {
+  if (!mediaRecorder || mediaRecorder.state === 'inactive') return;
+  if (S.recording) S.recording.send = send;
+  mediaRecorder.stop();
+  clearInterval(recordTimer);
+  hide('voice-bar');
+  $('voice-timer').textContent = '0:00';
+  setTimeout(() => { S.recording = null; }, 500);
+}
+$('voice-cancel').addEventListener('click', () => stopRecording(false));
+$('voice-send').addEventListener('click', () => stopRecording(true));
+
+/* ==================================================================== *
+ *  EMOJI
+ * ==================================================================== */
+$('btn-emoji').addEventListener('click', () => {
+  const emojis = ['😀','😂','🥰','😎','🤔','😢','😡','👍','❤️','🔥','🎉','✨','💯','🙏','👋'];
+  const emoji = emojis[Math.floor(Math.random() * emojis.length)];
+  inputEl.value += emoji;
+  autoGrow();
+  inputEl.focus();
+});
+
+/* ==================================================================== *
+ *  SEARCH
+ * ==================================================================== */
+$('btn-search').addEventListener('click', toggleSearch);
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'f' && S.status === 'chatting') {
+    e.preventDefault(); toggleSearch();
+  }
+});
+function toggleSearch() {
+  S.search.open = !S.search.open;
+  $('search-bar').classList.toggle('hidden', !S.search.open);
+  if (S.search.open) $('search-input').focus();
+  else { S.search.query = ''; S.search.results = []; renderMessages(); }
+}
+$('search-input').addEventListener('input', (e) => {
+  S.search.query = e.target.value.toLowerCase().trim();
+  S.search.results = [];
+  S.search.index = -1;
+  if (S.search.query) {
+    S.messages.forEach((m, i) => {
+      if ((m.text || '').toLowerCase().includes(S.search.query)) S.search.results.push(i);
+    });
+  }
+  if (S.search.results.length) { S.search.index = 0; jumpToHit(); }
+  updateSearchCount();
+});
+$('search-next').addEventListener('click', () => {
+  if (!S.search.results.length) return;
+  S.search.index = (S.search.index + 1) % S.search.results.length;
+  jumpToHit(); updateSearchCount();
+});
+$('search-prev').addEventListener('click', () => {
+  if (!S.search.results.length) return;
+  S.search.index = (S.search.index - 1 + S.search.results.length) % S.search.results.length;
+  jumpToHit(); updateSearchCount();
+});
+$('search-close').addEventListener('click', toggleSearch);
+function updateSearchCount() {
+  $('search-count').textContent = S.search.results.length
+    ? `${S.search.index + 1}/${S.search.results.length}` : '0/0';
+}
+function jumpToHit() {
+  const i = S.search.results[S.search.index];
+  if (i == null) return;
+  const msg = S.messages[i];
+  const row = document.querySelector(`.message-row[data-id="${msg.id}"]`);
+  row?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+/* ==================================================================== *
+ *  LIGHTBOX
+ * ==================================================================== */
+$('lightbox-close').addEventListener('click', () => hide('lightbox'));
+$('lightbox').addEventListener('click', (e) => { if (e.target === $('lightbox')) hide('lightbox'); });
+
+/* ==================================================================== *
+ *  SCROLL-BOTTOM BUTTON
+ * ==================================================================== */
+$('messages').addEventListener('scroll', () => {
+  const host = $('messages');
+  const atBottom = host.scrollHeight - host.scrollTop - host.clientHeight < 80;
+  $('scroll-bottom').classList.toggle('hidden', atBottom);
+  if (atBottom) markVisibleAsRead();
+});
+$('scroll-bottom').addEventListener('click', () => {
+  const host = $('messages');
+  host.scrollTop = host.scrollHeight;
+});
+
+/* ==================================================================== *
+ *  MODAL HELPER
+ * ==================================================================== */
+function openModal({ title, body, fields, onConfirm }) {
+  $('modal-title').textContent = title || '';
   $('modal-body').textContent = body || '';
   $('modal-fields').innerHTML = fields || '';
-  $('modal-confirm').textContent = confirmText;
-  $('modal-confirm').className = 'btn-primary';
-  modalOnConfirm = onConfirm;
   show('modal');
-  $('modal-fields').querySelector('input, textarea')?.focus();
+  const confirm = $('modal-confirm');
+  const cancel = $('modal-cancel');
+  const close = () => { hide('modal'); confirm.replaceWith(confirm.cloneNode(true)); cancel.replaceWith(cancel.cloneNode(true)); };
+  confirm.addEventListener('click', async () => {
+    try { await onConfirm(); close(); } catch (e) { toast(e.message || 'Failed', 'err'); }
+  });
+  cancel.addEventListener('click', close);
 }
-function closeModal() { hide('modal'); $('modal-fields').innerHTML = ''; modalOnConfirm = null; }
-$('modal-cancel').addEventListener('click', closeModal);
-$('modal-confirm').addEventListener('click', () => modalOnConfirm?.());
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    if (!$('lightbox').classList.contains('hidden')) closeLightbox();
-    else if (!$('modal').classList.contains('hidden')) closeModal();
-    else if (!$('msg-menu').classList.contains('hidden')) closeMessageMenu();
-  }
-});
-
-$('messages').addEventListener('scroll', () => {
-  closeMessageMenu();
-  updateScrollButton();
-}, { passive: true });
-window.addEventListener('resize', closeMessageMenu);
-
-$('messages').addEventListener('click', (e) => {
-  const link = e.target.closest('a[data-lightbox]');
-  if (!link) return;
-  e.preventDefault();
-  openLightbox(link.href);
-});
+$('modal-cancel').addEventListener('click', () => hide('modal'));
 
 /* ==================================================================== *
- *  KEYBOARD SHORTCUTS
+ *  SOCKET
  * ==================================================================== */
-document.addEventListener('keydown', (e) => {
-  if (S.status !== 'chatting') return;
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
-    e.preventDefault(); openSearch();
-  }
-  if (e.key === 'Escape' && S.search.open) closeSearch();
-});
+function connectSocket() {
+  if (socket) disconnectSocket();
+  socket = io(API_URL, { auth: { token: S.token }, transports: ['websocket', 'polling'] });
+
+  socket.on('connect', () => {
+    S.connected = true; S.ready = false;
+    renderDashboard();
+  });
+  socket.on('disconnect', () => {
+    S.connected = false; S.ready = false;
+    renderDashboard();
+  });
+  socket.on('connect_error', (err) => {
+    toast(`Connection error: ${err.message}`, 'err');
+    if (err.message === 'session_expired' || err.message === 'unauthorized') {
+      localStorage.removeItem(TOKEN_KEY);
+      S.token = null; S.user = null; render();
+    }
+  });
+
+  socket.on('session:ready', (payload) => {
+    S.ready = true;
+    S.user.displayName = payload.displayName;
+    S.user.gender = payload.gender;
+    S.user.matchGender = payload.matchGender;
+    S.user.avatarColor = payload.avatarColor;
+    S.user.avatarEmoji = payload.avatarEmoji;
+
+    /* ✦ wallet + gender flags from server */
+    S.wallet.balanceCents = payload.balanceCents || 0;
+    S.wallet.messageCostCents = payload.messageCostCents ?? S.wallet.messageCostCents;
+    S.wallet.attachmentCostCents = payload.attachmentCostCents ?? S.wallet.attachmentCostCents;
+    S.wallet.depositMinCents = payload.depositMinCents ?? S.wallet.depositMinCents;
+    S.wallet.depositMaxCents = payload.depositMaxCents ?? S.wallet.depositMaxCents;
+    S.wallet.canWithdraw = !!payload.canWithdraw;
+    S.wallet.gender = payload.gender;
+    S.wallet.femaleMessageSharePct = payload.femaleMessageSharePct ?? 50;
+    S.wallet.withdrawMinCents = payload.withdrawMinCents ?? 100;
+    S.wallet.withdrawMaxCents = payload.withdrawMaxCents ?? 100000;
+
+    updateBalanceUI();
+    refreshGenderUI();
+    renderDashboard();
+  });
+
+  socket.on('session:replaced', () => { toast('Session replaced on another tab', 'err'); disconnectSocket(); });
+  socket.on('session:revoked', (p) => {
+    toast(`Session revoked${p?.reason ? `: ${p.reason}` : ''}`, 'err');
+    disconnectSocket();
+    localStorage.removeItem(TOKEN_KEY);
+    S.token = null; S.user = null; render();
+  });
+
+  /* ---- Matching ---- */
+  socket.on('match:waiting', () => {
+    S.status = 'waiting'; render();
+  });
+  socket.on('match:cancelled', () => { S.status = 'idle'; render(); });
+  socket.on('match:found', (state) => {
+    S.chat = state;
+    S.messages = state.messages || [];
+    S.status = 'chatting';
+    S.chatsThisSession++;
+    render();
+    loadDraft();
+    ensureNotificationPermission();
+  });
+
+  /* ---- Chat ---- */
+  socket.on('chat:state', (state) => {
+    S.chat = state;
+    S.messages = state.messages || [];
+    S.status = 'chatting';
+    render();
+    loadDraft();
+  });
+  socket.on('chat:members', (p) => {
+    if (S.chat && p.chatId === S.chat.chatId) {
+      S.chat.members = p.members;
+      renderChatHeader();
+    }
+  });
+  socket.on('chat:message', (msg) => {
+    if (!S.chat || msg.chatId !== S.chat.chatId) return;
+    if (S.messages.find((m) => m.id === msg.id)) return;
+    S.messages.push(msg);
+    renderMessages();
+    if (!msg.self) {
+      playChime('received');
+      bumpUnread();
+      const peer = S.chat.members.find((m) => !m.self);
+      maybeNotify(peer?.name || 'New message',
+        msg.type === 'text' ? msg.text : `[${msg.type}]`, S.chat.chatId);
+    }
+  });
+  socket.on('chat:ended', (p) => {
+    if (S.chat && p.chatId === S.chat.chatId) {
+      toast(`Chat ended (${p.reason || 'unknown'})`, 'info');
+      S.chat = null; S.messages = []; S.status = 'idle';
+      hide('reply-bar'); hide('edit-bar'); hide('voice-bar'); hide('attachment-preview');
+      render();
+    }
+  });
+  socket.on('chat:left', () => {
+    S.chat = null; S.messages = []; S.status = 'idle'; render();
+  });
+  socket.on('chat:peerLeft', (p) => {
+    if (S.chat && p.chatId === S.chat.chatId) {
+      $('peer-status').textContent = 'Left the chat…';
+      $('peer-dot').className = 'w-2 h-2 rounded-full bg-amber-400';
+    }
+  });
+  socket.on('chat:peerBack', (p) => {
+    if (S.chat && p.chatId === S.chat.chatId) {
+      $('peer-status').textContent = 'Online';
+      $('peer-dot').className = 'w-2 h-2 rounded-full bg-emerald-400';
+    }
+  });
+  socket.on('chat:typing', (p) => {
+    if (!S.chat || p.chatId !== S.chat.chatId) return;
+    const el = $('typing');
+    if (p.isTyping) {
+      el.textContent = `${p.name} is typing…`;
+      el.classList.remove('hidden');
+    } else {
+      el.classList.add('hidden');
+    }
+  });
+
+  socket.on('chat:reaction', (p) => {
+    if (!S.chat || p.chatId !== S.chat.chatId) return;
+    const msg = S.messages.find((m) => m.id === p.messageId);
+    if (!msg) return;
+    msg.reactions = msg.reactions || [];
+    const existing = msg.reactions.find((r) => r.emoji === p.emoji);
+    if (p.added) {
+      if (existing) { existing.count++; if (p.userId === S.user.id) existing.mine = true; }
+      else msg.reactions.push({ emoji: p.emoji, count: 1, mine: p.userId === S.user.id });
+    } else {
+      if (existing) {
+        existing.count--;
+        if (p.userId === S.user.id) existing.mine = false;
+        if (existing.count <= 0) msg.reactions = msg.reactions.filter((r) => r.emoji !== p.emoji);
+      }
+    }
+    renderMessages();
+  });
+  socket.on('chat:edit', (p) => {
+    if (!S.chat || p.chatId !== S.chat.chatId) return;
+    const msg = S.messages.find((m) => m.id === p.messageId);
+    if (!msg) return;
+    msg.text = p.text; msg.edited = p.editedAt;
+    renderMessages();
+  });
+  socket.on('chat:delete', (p) => {
+    if (!S.chat || p.chatId !== S.chat.chatId) return;
+    const msg = S.messages.find((m) => m.id === p.messageId);
+    if (!msg) return;
+    msg.deleted = true; msg.type = 'deleted'; msg.text = ''; msg.meta = null; msg.reactions = [];
+    renderMessages();
+  });
+
+  socket.on('msg:ack', () => { playChime('sent'); });
+  socket.on('msg:status', (p) => {
+    if (!S.chat || p.chatId !== S.chat.chatId) return;
+    (p.ids || []).forEach((id) => {
+      const msg = S.messages.find((m) => m.id === id);
+      if (msg) msg.status = p.status;
+    });
+    renderMessages();
+  });
+
+  socket.on('profile:updated', (p) => {
+    if (!S.user) return;
+    S.user.displayName = p.displayName;
+    S.user.avatarColor = p.avatarColor;
+    S.user.avatarEmoji = p.avatarEmoji;
+    renderDashboard();
+  });
+
+  socket.on('user:blocked', (p) => toast(`Blocked ${p.name}`, 'ok'));
+  socket.on('report:submitted', () => toast('Report submitted', 'ok'));
+
+  /* ✦ Wallet updates (charging, deposits, earnings, withdrawals) */
+  socket.on('wallet:update', (data) => {
+    if (typeof data?.balanceCents === 'number') {
+      S.wallet.balanceCents = data.balanceCents;
+      updateBalanceUI();
+    }
+    switch (data?.reason) {
+      case 'female_earning':
+        if (data.deltaCents > 0) toast(`+${fmtCents(data.deltaCents)} earned 💰`, 'ok');
+        break;
+      case 'withdrawal':
+        toast(`Withdrawal requested: ${fmtCents(Math.abs(data.deltaCents))}`, 'info');
+        break;
+      case 'withdrawal_refund':
+        toast(`Withdrawal rejected — refunded ${fmtCents(data.deltaCents)}`, 'ok');
+        break;
+      case 'deposit':
+        toast(`Deposit credited: +${fmtCents(data.deltaCents)}`, 'ok');
+        break;
+      case 'admin_credit':
+        toast(`Admin credit: +${fmtCents(data.deltaCents)}`, 'ok');
+        break;
+    }
+  });
+
+  /* ✦ Admin approves a withdrawal */
+  socket.on('withdrawal:update', (data) => {
+    if (data?.status === 'approved') {
+      toast(`Withdrawal approved: ${fmtCents(data.amountCents)} ✅`, 'ok');
+    }
+  });
+
+  socket.on('app:error', (err) => {
+    if (err.code === 'insufficient_balance') {
+      if (typeof err.balanceCents === 'number') {
+        S.wallet.balanceCents = err.balanceCents;
+        updateBalanceUI();
+      }
+      toast(err.message || 'Insufficient balance', 'err');
+      return;
+    }
+    toast(err.message || err.code || 'Error', 'err');
+  });
+}
+
+function disconnectSocket() {
+  if (socket) { socket.disconnect(); socket = null; }
+  S.connected = false; S.ready = false;
+}
 
 /* ==================================================================== *
  *  ADMIN
  * ==================================================================== */
-async function adminFetch(path, opts = {}) {
-  const token = localStorage.getItem(ADMIN_KEY) || '';
-  const res = await fetch(`${API_URL}${path}`, {
-    ...opts,
-    headers: { ...(opts.headers || {}), Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
-}
-
-async function adminLoad() {
-  try {
-    const [stats, reports, users, deposits] = await Promise.all([
-      adminFetch('/admin/stats'),
-      adminFetch('/admin/reports'),
-      adminFetch('/admin/users?limit=100'),
-      adminFetch('/admin/deposits'),
-    ]);
-    hide('admin-login'); show('admin-panel');
-    renderAdminStats(stats);
-    renderAdminReports(reports.reports || []);
-    renderAdminUsers(users.users || []);
-    renderAdminDeposits(deposits.deposits || []);
-  } catch (e) {
-    localStorage.removeItem(ADMIN_KEY);
-    show('admin-login'); hide('admin-panel');
-    $('admin-error').classList.remove('hidden');
-  }
-}
-
-function renderAdminStats(s) {
-  const cards = [
-    ['Total male registrations', s.registrations.totalMale],
-    ['Total female registrations', s.registrations.totalFemale],
-    ['Online male', s.live.onlineMale],
-    ['Online female', s.live.onlineFemale],
-    ['Waiting male', s.live.waitingMale],
-    ['Waiting female', s.live.waitingFemale],
-    ['Active chats', s.live.activeChats],
-    ['Messages in memory', s.live.messagesInMemory],
-    ['Attachments in memory', s.live.attachmentsInMemory || 0],
-    ['Reactions', s.counters.reactions || 0],
-    ['Edits', s.counters.edits || 0],
-    ['Deletes', s.counters.deletes || 0],
-    ['Suspended accounts', s.registrations.suspended],
-    ['Total reports', s.counters.reports],
-    ['Total blocks', s.counters.blocks],
-    ['Matches made', s.counters.matchesMade],
-    ['Pending deposits', s.wallet?.pendingDeposits ?? 0],
-    ['Balance in system', fmtCents(s.wallet?.totalBalanceCents ?? 0)],
-    ['Uptime (min)', Math.floor(s.system.uptimeSeconds / 60)],
-    ['Database', s.system.database],
-  ];
-  $('admin-stats').innerHTML = cards.map(([label, value]) => `
-    <div class="card p-4">
-      <div class="text-xs text-slate-400">${esc(label)}</div>
-      <div class="text-2xl font-semibold mt-1">${esc(String(value))}</div>
-    </div>
-  `).join('');
-}
-
-/* ---- ADMIN DEPOSITS (with proof thumbnails) ---- */
-function renderAdminDeposits(deposits) {
-  const el = $('admin-deposits');
-  if (!el) return;
-  if (!deposits.length) {
-    el.innerHTML = '<div class="p-6 text-center text-slate-500">No deposits yet.</div>';
-    return;
-  }
-
-  el.innerHTML = deposits.map((d) => {
-    const proof = d.proof_image || d.proofImage || '';
-    const hasProof = typeof proof === 'string' && proof.startsWith('data:image');
-    return `
-    <div class="p-4 border-b border-white/5 last:border-0">
-      <div class="flex items-center gap-2 mb-1">
-        <span class="px-2 py-0.5 rounded-full text-xs ${
-          d.status === 'pending' ? 'bg-amber-500/20 text-amber-200'
-          : d.status === 'approved' ? 'bg-emerald-500/20 text-emerald-200'
-          : 'bg-slate-500/20 text-slate-300'
-        }">${esc(d.status)}</span>
-        <span class="text-sm font-semibold tabular-nums ml-auto">${esc(fmtCents(d.amount_cents))}</span>
-      </div>
-      <div class="text-xs text-slate-500">user ${esc(String(d.user_id).slice(0, 8))}… · ${esc(new Date(d.created_at).toLocaleString())}</div>
-
-      ${hasProof ? `
-        <div class="mt-3">
-          <div class="text-[10px] uppercase tracking-wider text-slate-500 mb-1">Payment proof</div>
-          <img src="${proof}" alt="Payment proof"
-               class="proof-thumb max-h-36 rounded-lg border border-white/10 hover:border-accent transition cursor-pointer" />
-        </div>` : `
-        <div class="mt-2 text-xs text-amber-300">⚠️ No proof photo attached</div>`}
-
-      ${d.status === 'pending' ? `
-        <div class="mt-2 flex gap-2">
-          <button data-deposit-id="${esc(d.id)}" data-decision="approve" class="admin-deposit-btn btn-primary !px-3 !py-1 text-xs">Approve</button>
-          <button data-deposit-id="${esc(d.id)}" data-decision="reject" class="admin-deposit-btn btn-danger !px-3 !py-1 text-xs">Reject</button>
-        </div>` : ''}
-    </div>`;
-  }).join('');
-
-  el.querySelectorAll('.proof-thumb').forEach((img) => {
-    img.addEventListener('click', () => openLightbox(img.src));
-  });
-
-  el.querySelectorAll('.admin-deposit-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const id = btn.dataset.depositId;
-      const decision = btn.dataset.decision;
-      await adminFetch(`/admin/deposits/${id}/${decision}`, { method: 'POST' });
-      adminLoad();
-    });
-  });
-}
-
-function renderAdminReports(reports) {
-  if (!reports.length) {
-    $('admin-reports').innerHTML = '<div class="p-6 text-center text-slate-500">No reports yet.</div>';
-    return;
-  }
-  $('admin-reports').innerHTML = reports.map((r) => `
-    <div class="p-4 border-b border-white/5 last:border-0">
-      <div class="flex items-center gap-2 mb-1">
-        <span class="px-2 py-0.5 rounded-full text-xs ${r.status === 'open' ? 'bg-red-500/20 text-red-300' : 'bg-slate-500/20 text-slate-300'}">${esc(r.status)}</span>
-        <span class="text-xs text-slate-500 ml-auto">${esc(new Date(r.created_at).toLocaleString())}</span>
-      </div>
-      <div class="text-sm">${esc(r.reason)}</div>
-      ${r.excerpt && r.excerpt.length ? `<div class="mt-2 text-xs text-slate-500">${r.excerpt.map((e) => `<div>› ${esc(e.text)}</div>`).join('')}</div>` : ''}
-      <div class="mt-2 flex gap-2">
-        ${['reviewing','actioned','dismissed'].map((st) =>
-          `<button data-report-id="${esc(r.id)}" data-status="${st}" class="admin-report-btn btn-ghost !px-2 !py-1 text-xs">${st}</button>`
-        ).join('')}
-      </div>
-    </div>
-  `).join('');
-
-  document.querySelectorAll('.admin-report-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      await adminFetch(`/admin/reports/${btn.dataset.reportId}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: btn.dataset.status }),
-      });
-      adminLoad();
-    });
-  });
-}
-
-function renderAdminUsers(users) {
-  if (!users.length) {
-    $('admin-users').innerHTML = '<div class="p-6 text-center text-slate-500">No users yet.</div>';
-    return;
-  }
-  $('admin-users').innerHTML = users.map((u) => `
-    <div class="p-4 border-b border-white/5 last:border-0 flex items-center gap-3">
-      <div class="w-10 h-10 rounded-xl grid place-items-center text-lg flex-shrink-0" style="background:${(u.avatar_color || '#7c5cff')}33;color:${u.avatar_color || '#7c5cff'}">${esc(u.avatar_emoji || '😀')}</div>
-      <div class="min-w-0 flex-1">
-        <div class="flex items-center gap-2">
-          <span class="font-medium truncate">${esc(u.display_name)}</span>
-          <span class="text-xs px-2 py-0.5 rounded-full ${u.gender === 'male' ? 'bg-blue-500/20 text-blue-300' : 'bg-pink-500/20 text-pink-300'}">${esc(u.gender)}</span>
-          ${u.is_suspended ? '<span class="text-xs px-2 py-0.5 rounded-full bg-red-500/20 text-red-300">suspended</span>' : ''}
-          <span class="text-xs px-2 py-0.5 rounded-full bg-white/5 text-slate-300 tabular-nums">${esc(fmtCents(u.balance_cents || 0))}</span>
-        </div>
-        <div class="text-xs text-slate-500 mt-0.5">@${esc(u.username)} · joined ${esc(new Date(u.created_at).toLocaleDateString())}</div>
-      </div>
-      <button data-user-id="${esc(u.id)}" data-suspended="${u.is_suspended ? '1' : '0'}"
-        class="admin-suspend-btn ${u.is_suspended ? 'btn-ghost' : 'btn-danger'} !px-2 !py-1 text-xs">
-        ${u.is_suspended ? 'Unsuspend' : 'Suspend'}
-      </button>
-    </div>
-  `).join('');
-
-  document.querySelectorAll('.admin-suspend-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const currently = btn.dataset.suspended === '1';
-      await adminFetch(`/admin/users/${btn.dataset.userId}/suspend`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ suspended: !currently }),
-      });
-      adminLoad();
-    });
-  });
-}
-
-$('admin-login-btn').addEventListener('click', () => {
+$('admin-login-btn')?.addEventListener('click', async () => {
   const token = $('admin-token-input').value.trim();
   if (!token) return;
-  localStorage.setItem(ADMIN_KEY, token);
-  adminLoad();
+  try {
+    const res = await fetch(`${API_URL}/admin/stats`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new Error('Invalid token');
+    localStorage.setItem(ADMIN_KEY, token);
+    $('admin-error').classList.add('hidden');
+    hide('admin-login'); show('admin-panel');
+    refreshAdmin();
+  } catch {
+    $('admin-error').classList.remove('hidden');
+  }
 });
-$('admin-refresh').addEventListener('click', adminLoad);
+
+$('admin-refresh')?.addEventListener('click', refreshAdmin);
+
+async function refreshAdmin() {
+  const token = localStorage.getItem(ADMIN_KEY);
+  if (!token) return;
+  try {
+    const statsRes = await fetch(`${API_URL}/admin/stats`, { headers: { Authorization: `Bearer ${token}` } });
+    const stats = await statsRes.json();
+    renderAdminStats(stats);
+    await loadAdminDeposits();
+    await loadAdminWithdrawals();
+    await loadAdminReports();
+    await loadAdminUsers();
+  } catch (e) {
+    toast('Admin fetch failed', 'err');
+  }
+}
+
+function renderAdminStats(stats) {
+  const host = $('admin-stats');
+  if (!host) return;
+  const cards = [
+    ['Males registered', stats.registrations?.totalMale ?? 0],
+    ['Females registered', stats.registrations?.totalFemale ?? 0],
+    ['Suspended', stats.registrations?.suspended ?? 0],
+    ['Online', (stats.live?.onlineMale ?? 0) + (stats.live?.onlineFemale ?? 0)],
+    ['Active chats', stats.live?.activeChats ?? 0],
+    ['Messages in memory', stats.live?.messagesInMemory ?? 0],
+    ['Pending deposits', stats.wallet?.pendingDeposits ?? 0],
+    ['Pending withdrawals', stats.wallet?.pendingWithdrawals ?? 0],
+  ];
+  host.innerHTML = cards.map(([label, value]) => `
+    <div class="card p-4">
+      <div class="text-xs text-slate-400">${esc(label)}</div>
+      <div class="text-xl font-semibold mt-1">${esc(String(value))}</div>
+    </div>
+  `).join('');
+}
+
+async function loadAdminDeposits() {
+  const token = localStorage.getItem(ADMIN_KEY);
+  const res = await fetch(`${API_URL}/admin/deposits`, { headers: { Authorization: `Bearer ${token}` } });
+  const data = await res.json();
+  const host = $('admin-deposits');
+  const rows = data.deposits || [];
+  if (!rows.length) { host.innerHTML = '<div class="p-4 text-sm text-slate-400">No deposits.</div>'; return; }
+  host.innerHTML = `
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="bg-ink-800/60 text-slate-400 text-xs">
+          <tr>
+            <th class="text-left px-3 py-2">User</th>
+            <th class="text-left px-3 py-2">Amount</th>
+            <th class="text-left px-3 py-2">Method</th>
+            <th class="text-left px-3 py-2">Proof</th>
+            <th class="text-left px-3 py-2">Status</th>
+            <th class="text-left px-3 py-2">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((d) => `
+            <tr class="border-t border-white/5">
+              <td class="px-3 py-2 text-xs">${esc((d.user_id || '').slice(0, 8))}…</td>
+              <td class="px-3 py-2 font-medium">${fmtCents(d.amount_cents)}</td>
+              <td class="px-3 py-2 text-xs">${esc(d.method || '—')}</td>
+              <td class="px-3 py-2 text-xs">
+                ${d.proof_url ? `<img src="${esc(d.proof_url)}" class="w-12 h-12 object-cover rounded cursor-pointer"
+                  onclick="document.getElementById('lightbox-img').src=this.src;document.getElementById('lightbox').classList.remove('hidden')" />` : '—'}
+              </td>
+              <td class="px-3 py-2 text-xs ${d.status === 'pending' ? 'text-amber-300' : d.status === 'approved' ? 'text-emerald-300' : 'text-red-300'}">${esc(d.status)}</td>
+              <td class="px-3 py-2">
+                ${d.status === 'pending' ? `
+                  <button class="btn-ghost !px-2 !py-1 text-xs" onclick="approveDeposit('${d.id}')">Approve</button>
+                  <button class="btn-danger !px-2 !py-1 text-xs" onclick="rejectDeposit('${d.id}')">Reject</button>
+                ` : '<span class="text-xs text-slate-500">—</span>'}
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+async function approveDeposit(id) {
+  const token = localStorage.getItem(ADMIN_KEY);
+  const res = await fetch(`${API_URL}/admin/deposits/${id}/approve`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) { toast('Approve failed', 'err'); return; }
+  toast('Deposit approved', 'ok');
+  loadAdminDeposits();
+}
+async function rejectDeposit(id) {
+  const token = localStorage.getItem(ADMIN_KEY);
+  const res = await fetch(`${API_URL}/admin/deposits/${id}/reject`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) { toast('Reject failed', 'err'); return; }
+  toast('Deposit rejected', 'ok');
+  loadAdminDeposits();
+}
+
+/* ✦ Admin withdrawals */
+async function loadAdminWithdrawals() {
+  const token = localStorage.getItem(ADMIN_KEY);
+  try {
+    const res = await fetch(`${API_URL}/admin/withdrawals`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'failed');
+    renderAdminWithdrawals(data.withdrawals || []);
+  } catch (e) {
+    $('admin-withdrawals').innerHTML =
+      `<div class="p-4 text-sm text-red-300">Failed to load withdrawals: ${esc(e.message)}</div>`;
+  }
+}
+
+function renderAdminWithdrawals(rows) {
+  const host = $('admin-withdrawals');
+  if (!host) return;
+  if (!rows.length) {
+    host.innerHTML = '<div class="p-4 text-sm text-slate-400">No withdrawals.</div>';
+    return;
+  }
+  host.innerHTML = `
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="bg-ink-800/60 text-slate-400 text-xs">
+          <tr>
+            <th class="text-left px-3 py-2">User</th>
+            <th class="text-left px-3 py-2">Amount</th>
+            <th class="text-left px-3 py-2">Method</th>
+            <th class="text-left px-3 py-2">Account</th>
+            <th class="text-left px-3 py-2">Status</th>
+            <th class="text-left px-3 py-2">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((w) => `
+            <tr class="border-t border-white/5">
+              <td class="px-3 py-2 text-xs">${esc((w.user_id || '').slice(0, 8))}…</td>
+              <td class="px-3 py-2 font-medium">${fmtCents(w.amount_cents)}</td>
+              <td class="px-3 py-2 text-xs">${esc(w.method || '—')}</td>
+              <td class="px-3 py-2 text-xs">${esc(w.account || '—')}</td>
+              <td class="px-3 py-2 text-xs ${w.status === 'pending' ? 'text-amber-300' : w.status === 'approved' ? 'text-emerald-300' : 'text-red-300'}">${esc(w.status)}</td>
+              <td class="px-3 py-2">
+                ${w.status === 'pending' ? `
+                  <button class="btn-ghost !px-2 !py-1 text-xs" onclick="approveWithdrawal('${w.id}')">Approve</button>
+                  <button class="btn-danger !px-2 !py-1 text-xs" onclick="rejectWithdrawal('${w.id}')">Reject</button>
+                ` : '<span class="text-xs text-slate-500">—</span>'}
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+async function approveWithdrawal(id) {
+  const token = localStorage.getItem(ADMIN_KEY);
+  const res = await fetch(`${API_URL}/admin/withdrawals/${id}/approve`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) { toast('Approve failed', 'err'); return; }
+  toast('Withdrawal approved', 'ok');
+  loadAdminWithdrawals();
+}
+async function rejectWithdrawal(id) {
+  const token = localStorage.getItem(ADMIN_KEY);
+  const res = await fetch(`${API_URL}/admin/withdrawals/${id}/reject`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) { toast('Reject failed', 'err'); return; }
+  toast('Withdrawal rejected — refunded to user', 'ok');
+  loadAdminWithdrawals();
+}
+
+async function loadAdminReports() {
+  const token = localStorage.getItem(ADMIN_KEY);
+  const res = await fetch(`${API_URL}/admin/reports`, { headers: { Authorization: `Bearer ${token}` } });
+  const data = await res.json();
+  const host = $('admin-reports');
+  const rows = data.reports || [];
+  if (!rows.length) { host.innerHTML = '<div class="p-4 text-sm text-slate-400">No reports.</div>'; return; }
+  host.innerHTML = `
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="bg-ink-800/60 text-slate-400 text-xs">
+          <tr>
+            <th class="text-left px-3 py-2">Reporter</th>
+            <th class="text-left px-3 py-2">Reported</th>
+            <th class="text-left px-3 py-2">Reason</th>
+            <th class="text-left px-3 py-2">Status</th>
+            <th class="text-left px-3 py-2">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((r) => `
+            <tr class="border-t border-white/5">
+              <td class="px-3 py-2 text-xs">${esc((r.reporter_id || '').slice(0, 8))}…</td>
+              <td class="px-3 py-2 text-xs">${esc((r.reported_id || '').slice(0, 8))}…</td>
+              <td class="px-3 py-2 text-xs max-w-xs truncate">${esc(r.reason || '')}</td>
+              <td class="px-3 py-2 text-xs">${esc(r.status || 'open')}</td>
+              <td class="px-3 py-2 text-xs">
+                <button class="btn-ghost !px-2 !py-1 text-xs" onclick="setReportStatus('${r.id}','dismissed')">Dismiss</button>
+                <button class="btn-danger !px-2 !py-1 text-xs" onclick="setReportStatus('${r.id}','actioned')">Action</button>
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+async function setReportStatus(id, status) {
+  const token = localStorage.getItem(ADMIN_KEY);
+  await fetch(`${API_URL}/admin/reports/${id}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status }),
+  });
+  loadAdminReports();
+}
+
+async function loadAdminUsers() {
+  const token = localStorage.getItem(ADMIN_KEY);
+  const res = await fetch(`${API_URL}/admin/users`, { headers: { Authorization: `Bearer ${token}` } });
+  const data = await res.json();
+  const host = $('admin-users');
+  const rows = data.users || [];
+  if (!rows.length) { host.innerHTML = '<div class="p-4 text-sm text-slate-400">No users.</div>'; return; }
+  host.innerHTML = `
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="bg-ink-800/60 text-slate-400 text-xs">
+          <tr>
+            <th class="text-left px-3 py-2">Username</th>
+            <th class="text-left px-3 py-2">Gender</th>
+            <th class="text-left px-3 py-2">Balance</th>
+            <th class="text-left px-3 py-2">Status</th>
+            <th class="text-left px-3 py-2">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map((u) => `
+            <tr class="border-t border-white/5">
+              <td class="px-3 py-2 text-xs">${esc(u.username || '')}</td>
+              <td class="px-3 py-2 text-xs">${esc(u.gender || '')}</td>
+              <td class="px-3 py-2 text-xs">${fmtCents(u.balance_cents || 0)}</td>
+              <td class="px-3 py-2 text-xs">${u.is_suspended ? 'Suspended' : 'Active'}</td>
+              <td class="px-3 py-2 text-xs">
+                <button class="btn-ghost !px-2 !py-1 text-xs" onclick="toggleSuspend('${u.id}', ${!!u.is_suspended})">${u.is_suspended ? 'Unsuspend' : 'Suspend'}</button>
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+async function toggleSuspend(id, current) {
+  const token = localStorage.getItem(ADMIN_KEY);
+  await fetch(`${API_URL}/admin/users/${id}/suspend`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ suspended: !current }),
+  });
+  loadAdminUsers();
+}
 
 /* ==================================================================== *
  *  BOOT
  * ==================================================================== */
-const isAdmin = new URLSearchParams(location.search).has('admin');
-
-async function boot() {
-  if (isAdmin) {
+(async function boot() {
+  if (location.pathname === '/admin' || location.pathname === '/admin.html') {
     showScreen('admin');
-    if (localStorage.getItem(ADMIN_KEY)) adminLoad();
+    const token = localStorage.getItem(ADMIN_KEY);
+    if (token) {
+      try {
+        const res = await fetch(`${API_URL}/admin/stats`, { headers: { Authorization: `Bearer ${token}` } });
+        if (res.ok) {
+          hide('admin-login'); show('admin-panel');
+          refreshAdmin();
+        }
+      } catch {}
+    }
     return;
   }
 
   if (S.token) {
     try {
-      const res = await fetch(`${API_URL}/auth/me`, {
-        headers: { Authorization: `Bearer ${S.token}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        S.user = data.user;
-        if (typeof data.user.balanceCents === 'number') S.wallet.balanceCents = data.user.balanceCents;
-        connectSocket();
-        render();
-        return;
-      }
-    } catch {}
-    S.token = null;
-    localStorage.removeItem(TOKEN_KEY);
+      const data = await apiFetch('/auth/me');
+      S.user = data.user;
+      S.wallet.canWithdraw = !!data.user.canWithdraw;
+      S.wallet.gender = data.user.gender;
+      S.wallet.balanceCents = data.user.balanceCents || 0;
+      connectSocket();
+      render();
+      return;
+    } catch {
+      localStorage.removeItem(TOKEN_KEY);
+      S.token = null;
+    }
   }
-
   render();
-}
-
-setInterval(() => {
-  if (!S.chat || !S.chat.retentionMinutes) return;
-  const cutoff = Date.now() - S.chat.retentionMinutes * 60_000;
-  const before = S.messages.length;
-  S.messages = S.messages.filter((m) => m.ts > cutoff || m.pending);
-  if (S.messages.length !== before) { pendingScrollToHit = false; renderMessages(); }
-}, 30_000);
-
-boot();
+})();
 </script>
 </body>
 </html>
