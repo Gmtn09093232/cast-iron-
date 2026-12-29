@@ -104,6 +104,19 @@ input{font:inherit}
 .deposit-card .user .uid{color:var(--dim);font-weight:400;font-family:var(--mono);font-size:11.5px;margin-left:4px}
 .deposit-card .actions{display:flex;flex-direction:column;gap:6px;justify-content:center}
 
+/* withdrawal card — no proof image, simpler */
+.withdraw-card{display:grid;grid-template-columns:1fr auto;gap:16px;
+  background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px;
+  transition:border-color .15s}
+.withdraw-card:hover{border-color:var(--border2)}
+.withdraw-card .details{display:flex;flex-direction:column;gap:4px;min-width:0}
+.withdraw-card .row1{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.withdraw-card .amount{font-size:20px;font-weight:700;letter-spacing:-.02em;color:#f472b6}
+.withdraw-card .meta{font-size:12.5px;color:var(--muted);font-family:var(--mono)}
+.withdraw-card .user{font-weight:600;color:var(--text);font-size:13px}
+.withdraw-card .user .uid{color:var(--dim);font-weight:400;font-family:var(--mono);font-size:11.5px;margin-left:4px}
+.withdraw-card .actions{display:flex;flex-direction:column;gap:6px;justify-content:center}
+
 .status-badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;
   font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .status-badge.pending{background:rgba(245,158,11,.15);color:#fbbf24;border:1px solid rgba(245,158,11,.3)}
@@ -117,6 +130,8 @@ input{font:inherit}
 .btn.approve:hover{background:rgba(16,185,129,.25)}
 .btn.reject{background:rgba(239,68,68,.15);border-color:rgba(239,68,68,.35);color:#f87171}
 .btn.reject:hover{background:rgba(239,68,68,.25)}
+.btn.credit{background:rgba(124,92,255,.15);border-color:rgba(124,92,255,.35);color:#a78bfa}
+.btn.credit:hover{background:rgba(124,92,255,.25)}
 .btn:disabled{opacity:.4;cursor:not-allowed}
 
 /* users */
@@ -128,7 +143,7 @@ input{font:inherit}
 .user-card .name{font-weight:600;font-size:13.5px}
 .user-card .sub{font-size:12px;color:var(--muted);font-family:var(--mono)}
 .user-card .balance{font-weight:700;font-variant-numeric:tabular-nums;color:var(--accent2)}
-.user-card .actions{display:flex;gap:6px}
+.user-card .actions{display:flex;gap:6px;flex-wrap:wrap}
 
 .report-card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px}
 .report-card .head{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
@@ -146,7 +161,20 @@ input{font:inherit}
   box-shadow:0 20px 60px rgba(0,0,0,.8)}
 .lightbox-close{position:absolute;top:16px;right:16px;width:38px;height:38px;border-radius:10px;
   background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#fff;
-  font-size:22px;line-height:1;display:grid;place-items:center}
+  font-size:22px;line-height:1;display:grid;place-items:center;cursor:pointer}
+
+/* modal (for credit prompt) */
+.modal{position:fixed;inset:0;z-index:150;background:rgba(0,0,0,.72);backdrop-filter:blur(4px);
+  display:grid;place-items:center;padding:20px}
+.modal[hidden]{display:none}
+.modal-card{width:100%;max-width:380px;background:var(--panel);border:1px solid var(--border);
+  border-radius:14px;padding:22px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.modal-card h3{margin:0 0 6px;font-size:16px}
+.modal-card p{margin:0 0 14px;color:var(--muted);font-size:13px}
+.modal-card input{width:100%;background:var(--panel2);border:1px solid var(--border);
+  color:var(--text);border-radius:10px;padding:10px 12px;outline:none;margin-bottom:14px}
+.modal-card input:focus{border-color:var(--accent)}
+.modal-card .row{display:flex;gap:8px;justify-content:flex-end}
 
 /* toast */
 .toast{position:fixed;bottom:24px;right:24px;z-index:200;background:var(--panel3);
@@ -161,7 +189,9 @@ input{font:inherit}
   .deposit-card{grid-template-columns:1fr;gap:12px}
   .deposit-card .proof{width:100%;height:200px}
   .deposit-card .actions{flex-direction:row;flex-wrap:wrap}
-  .tabs{order:3;width:100%;margin:8px 0 0}
+  .withdraw-card{grid-template-columns:1fr}
+  .withdraw-card .actions{flex-direction:row;flex-wrap:wrap}
+  .tabs{order:3;width:100%;margin:8px 0 0;overflow-x:auto}
   .topbar{flex-wrap:wrap;gap:10px}
   .topbar-right{margin-left:0;width:100%;justify-content:flex-end}
   .filter-group{margin-left:0;width:100%;overflow-x:auto;padding-bottom:2px}
@@ -176,7 +206,7 @@ input{font:inherit}
 <div id="login-gate">
   <div class="login-card">
     <h1>Veil Admin</h1>
-    <p class="sub">Enter your admin token to manage deposits.</p>
+    <p class="sub">Enter your admin token to manage deposits &amp; withdrawals.</p>
     <input type="password" id="token-input" placeholder="Admin token" autocomplete="off" />
     <button id="login-btn">Sign in</button>
     <p class="login-err" id="login-err"></p>
@@ -189,6 +219,7 @@ input{font:inherit}
     <div class="brand">Veil<span class="badge">Admin</span></div>
     <nav class="tabs" id="tabs">
       <button data-tab="deposits" class="active">Deposits</button>
+      <button data-tab="withdrawals">Withdrawals</button>
       <button data-tab="users">Users</button>
       <button data-tab="reports">Reports</button>
     </nav>
@@ -212,6 +243,19 @@ input{font:inherit}
       </div>
     </div>
     <div class="list" id="deposits-list"></div>
+  </main>
+
+  <main class="content" data-panel="withdrawals" hidden>
+    <div class="panel-header">
+      <h2>Withdrawals</h2>
+      <div class="filter-group" id="withdraw-filter">
+        <button data-filter="pending" class="chip active">Pending</button>
+        <button data-filter="approved" class="chip">Approved</button>
+        <button data-filter="rejected" class="chip">Rejected</button>
+        <button data-filter="" class="chip">All</button>
+      </div>
+    </div>
+    <div class="list" id="withdrawals-list"></div>
   </main>
 
   <main class="content" data-panel="users" hidden>
@@ -238,6 +282,19 @@ input{font:inherit}
 <div class="lightbox" id="lightbox" hidden>
   <button class="lightbox-close" id="lightbox-close">×</button>
   <img id="lightbox-img" alt="Proof" />
+</div>
+
+<!-- Credit modal -->
+<div class="modal" id="credit-modal" hidden>
+  <div class="modal-card">
+    <h3>Credit user</h3>
+    <p id="credit-modal-user">—</p>
+    <input type="number" id="credit-amount" placeholder="Amount in dollars (e.g. 5.00)" step="0.01" min="0" />
+    <div class="row">
+      <button class="ghost" id="credit-cancel">Cancel</button>
+      <button class="btn credit" id="credit-confirm">Credit</button>
+    </div>
+  </div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -290,8 +347,10 @@ input{font:inherit}
     token: sessionStorage.getItem('veil_admin_token') || '',
     tab: 'deposits',
     depositFilter: 'pending',
+    withdrawFilter: 'pending',
     reportFilter: 'open',
     deposits: [],
+    withdrawals: [],
     users: [],
     reports: [],
     stats: null,
@@ -320,448 +379,522 @@ input{font:inherit}
 
   /* ---------- auth ---------- */
   async function tryLogin(token) {
-    const res = await fetch('/admin/stats', { headers: { 'Authorization': `Bearer ${token}` } });
-    if (!res.ok) throw new Error('Invalid token');
+    const prev = state.token;
     state.token = token;
-    sessionStorage.setItem('veil_admin_token', token);
+    try {
+      await api('/admin/stats');
+      return true;
+    } catch (e) {
+      state.token = prev;
+      throw e;
+    }
+  }
+
+  async function doLogin() {
+    const token = $('#token-input').value.trim();
+    const errEl = $('#login-err');
+    errEl.textContent = '';
+    if (!token) { errEl.textContent = 'Token is required.'; return; }
+
+    const btn = $('#login-btn');
+    btn.disabled = true;
+    try {
+      await tryLogin(token);
+      sessionStorage.setItem('veil_admin_token', token);
+      enterApp();
+    } catch (e) {
+      errEl.textContent = e.status === 401 || e.status === 403
+        ? 'Invalid token.'
+        : (e.message || 'Login failed.');
+    } finally {
+      btn.disabled = false;
+    }
   }
 
   function logout() {
-    state.token = '';
     sessionStorage.removeItem('veil_admin_token');
-    stopPoll();
+    state.token = '';
+    stopPolling();
     $('#app').hidden = true;
-    $('#login-gate').hidden = false;
+    $('#login-gate').style.display = 'grid';
     $('#token-input').value = '';
-    $('#login-err').textContent = '';
+  }
+
+  function enterApp() {
+    $('#login-gate').style.display = 'none';
+    $('#app').hidden = false;
+    loadAll();
+    startPolling();
   }
 
   /* ---------- tabs ---------- */
   function switchTab(tab) {
     state.tab = tab;
     $$('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    $$('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== tab; });
-    if (tab === 'deposits') loadDeposits();
-    if (tab === 'users') loadUsers();
-    if (tab === 'reports') loadReports();
+    $$('.content').forEach(c => { c.hidden = c.dataset.panel !== tab; });
   }
+  $$('#tabs button').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 
-  /* ---------- loaders ---------- */
-  async function loadStats() {
+  /* ---------- data loading ---------- */
+  async function loadAll() {
     try {
-      state.stats = await api('/admin/stats');
+      const [stats, deposits, withdrawals, users, reports] = await Promise.all([
+        api('/admin/stats'),
+        api('/admin/deposits'),
+        api('/admin/withdrawals'),
+        api('/admin/users?limit=200'),
+        api('/admin/reports'),
+      ]);
+      state.stats = stats;
+      state.deposits = deposits.deposits || [];
+      state.withdrawals = withdrawals.withdrawals || [];
+      state.users = users.users || [];
+      state.reports = reports.reports || [];
+
+      state.userMap = new Map();
+      state.users.forEach(u => state.userMap.set(u.id, u));
+
       renderStats();
-    } catch (e) {
-      if (e.status === 401 || e.status === 403) return logout();
-      console.error(e);
-    }
-  }
-
-  async function loadDeposits() {
-    const list = $('#deposits-list');
-    list.innerHTML = `<div class="empty"><span class="spinner"></span> Loading deposits…</div>`;
-    try {
-      const q = state.depositFilter ? `?status=${encodeURIComponent(state.depositFilter)}` : '';
-      const { deposits = [] } = await api(`/admin/deposits${q}`);
-      state.deposits = deposits;
-      if (!state.users.length) await loadUsers(true);
       renderDeposits();
-    } catch (e) {
-      if (e.status === 401 || e.status === 403) return logout();
-      list.innerHTML = `<div class="empty">Failed to load: ${esc(e.message)}</div>`;
-    }
-  }
-
-  async function loadUsers(silent = false) {
-    if (!silent) $('#users-list').innerHTML = `<div class="empty"><span class="spinner"></span> Loading users…</div>`;
-    try {
-      const { users = [] } = await api('/admin/users?limit=200');
-      state.users = users;
-      state.userMap = new Map(users.map(u => [u.id, u]));
-      if (state.tab === 'users') renderUsers();
-      if (state.tab === 'deposits') renderDeposits();
-    } catch (e) {
-      if (e.status === 401 || e.status === 403) return logout();
-      if (!silent) $('#users-list').innerHTML = `<div class="empty">Failed to load: ${esc(e.message)}</div>`;
-    }
-  }
-
-  async function loadReports() {
-    const list = $('#reports-list');
-    list.innerHTML = `<div class="empty"><span class="spinner"></span> Loading reports…</div>`;
-    try {
-      const q = state.reportFilter ? `?status=${encodeURIComponent(state.reportFilter)}` : '';
-      const { reports = [] } = await api(`/admin/reports${q}`);
-      state.reports = reports;
+      renderWithdrawals();
+      renderUsers();
       renderReports();
     } catch (e) {
-      if (e.status === 401 || e.status === 403) return logout();
-      list.innerHTML = `<div class="empty">Failed to load: ${esc(e.message)}</div>`;
+      if (e.status === 401 || e.status === 403) {
+        toast('Session expired. Please sign in again.', 'bad');
+        logout();
+      } else {
+        toast(e.message || 'Failed to load data', 'bad');
+      }
     }
   }
 
-  /* ---------- render stats ---------- */
+  async function refreshTab() {
+    try {
+      if (state.tab === 'deposits') {
+        const d = await api('/admin/deposits');
+        state.deposits = d.deposits || [];
+        renderDeposits();
+      } else if (state.tab === 'withdrawals') {
+        const d = await api('/admin/withdrawals');
+        state.withdrawals = d.withdrawals || [];
+        renderWithdrawals();
+      } else if (state.tab === 'users') {
+        const d = await api('/admin/users?limit=200');
+        state.users = d.users || [];
+        state.users.forEach(u => state.userMap.set(u.id, u));
+        renderUsers();
+      } else if (state.tab === 'reports') {
+        const d = await api('/admin/reports');
+        state.reports = d.reports || [];
+        renderReports();
+      }
+    } catch (e) {
+      toast(e.message || 'Refresh failed', 'bad');
+    }
+  }
+
+  function startPolling() {
+    stopPolling();
+    state.poll = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshTab().catch(() => {});
+      }
+    }, 15_000);
+  }
+  function stopPolling() {
+    if (state.poll) { clearInterval(state.poll); state.poll = null; }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.token) refreshTab().catch(() => {});
+  });
+
+  /* ---------- stats ---------- */
   function renderStats() {
-    const s = state.stats;
-    if (!s) return;
-    $('#stats-pill').textContent =
-      `Pending deposits: ${s.wallet?.pendingDeposits ?? 0} · Online: ${(s.live?.onlineMale||0)+(s.live?.onlineFemale||0)}`;
+    const s = state.stats || {};
+    const reg = s.registrations || {};
+    const live = s.live || {};
+    const wallet = s.wallet || {};
+
+    const pendingDeposits = wallet.pendingDeposits ?? state.deposits.filter(d => d.status === 'pending').length;
+    const pendingWithdrawals = wallet.pendingWithdrawals ?? state.withdrawals.filter(w => w.status === 'pending').length;
 
     const cards = [
-      { label: 'Pending deposits', value: s.wallet?.pendingDeposits ?? 0, cls: 'highlight' },
-      { label: 'Total balance',    value: fmtCents(s.wallet?.totalBalanceCents), cls: '' },
-      { label: 'Active chats',     value: s.live?.activeChats ?? 0, cls: '' },
-      { label: 'Users online',     value: `${s.live?.onlineMale ?? 0}M / ${s.live?.onlineFemale ?? 0}F`, cls: '' },
-      { label: 'Total male',       value: s.registrations?.totalMale ?? 0, cls: '' },
-      { label: 'Total female',     value: s.registrations?.totalFemale ?? 0, cls: '' },
-      { label: 'Suspended',        value: s.registrations?.suspended ?? 0, cls: 'danger' },
-      { label: 'Database',         value: s.system?.database ?? '—', cls: '' },
+      { label: 'Males', value: reg.totalMale ?? 0 },
+      { label: 'Females', value: reg.totalFemale ?? 0 },
+      { label: 'Online', value: (live.onlineMale ?? 0) + (live.onlineFemale ?? 0) },
+      { label: 'Active chats', value: live.activeChats ?? 0 },
+      { label: 'Pending deposits', value: pendingDeposits, cls: 'highlight' },
+      { label: 'Pending withdrawals', value: pendingWithdrawals, cls: 'danger' },
+      { label: 'Suspended', value: reg.suspended ?? 0 },
+      { label: 'Total balance', value: fmtCents(wallet.totalBalanceCents ?? 0) },
     ];
 
     $('#stats-row').innerHTML = cards.map(c => `
-      <div class="stat ${c.cls}">
+      <div class="stat ${c.cls || ''}">
         <div class="label">${esc(c.label)}</div>
         <div class="value">${esc(String(c.value))}</div>
       </div>
     `).join('');
+
+    const db = s.system?.database || '—';
+    const up = s.system?.uptimeSeconds ?? 0;
+    $('#stats-pill').textContent = `DB: ${db} · up ${Math.floor(up / 60)}m`;
   }
 
-  /* ---------- render deposits ---------- */
+  /* ---------- deposits ---------- */
   function renderDeposits() {
-    const list = $('#deposits-list');
-    if (!state.deposits.length) {
-      const msg = state.depositFilter
-        ? `No ${state.depositFilter} deposits.`
-        : 'No deposits yet.';
-      list.innerHTML = `<div class="empty">${esc(msg)}</div>`;
+    const host = $('#deposits-list');
+    const f = state.depositFilter;
+    const rows = state.deposits
+      .filter(d => !f || d.status === f)
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+    if (!rows.length) {
+      host.innerHTML = `<div class="empty">No ${esc(f || '')} deposits.</div>`;
       return;
     }
 
-    list.innerHTML = state.deposits.map(d => {
+    host.innerHTML = rows.map(d => {
       const u = state.userMap.get(d.user_id);
-      const userLabel = u
-        ? `<span class="user">${esc(u.username)}<span class="uid">${esc(short(u.id))}</span></span>`
-        : `<span class="user"><span class="uid">user ${esc(short(d.user_id))}</span></span>`;
-
-      const proof = d.proof_url
-        ? `<div class="proof" data-proof="${esc(d.proof_url)}" title="Click to enlarge">
-             <img src="${esc(d.proof_url)}" alt="Deposit proof" loading="lazy" />
-           </div>`
-        : `<div class="proof"><div class="no-proof">No proof image</div></div>`;
-
-      const actions = d.status === 'pending'
-        ? `<div class="actions">
-             <button class="btn approve" data-approve="${esc(d.id)}">✓ Approve</button>
-             <button class="btn reject"  data-reject="${esc(d.id)}">✕ Reject</button>
-           </div>`
-        : `<div class="actions">
-             <span class="status-badge ${esc(d.status)}">${esc(d.status)}</span>
-             <span class="meta" style="text-align:center">${esc(timeAgo(d.decided_at))}</span>
-           </div>`;
-
+      const username = u?.username ? `@${esc(u.username)}` : 'unknown user';
+      const hasProof = !!d.proof_url;
       return `
-        <div class="deposit-card" data-id="${esc(d.id)}">
-          ${proof}
+        <div class="deposit-card">
+          <div class="proof" ${hasProof ? `data-proof="${esc(d.proof_url)}"` : ''}>
+            ${hasProof
+              ? `<img src="${esc(d.proof_url)}" alt="Proof" loading="lazy" />`
+              : `<div class="no-proof">No proof attached</div>`}
+          </div>
           <div class="details">
             <div class="row1">
               <span class="amount">${fmtCents(d.amount_cents)}</span>
               <span class="status-badge ${esc(d.status)}">${esc(d.status)}</span>
             </div>
-            <div>${userLabel}</div>
-            <div class="meta">ID: ${esc(short(d.id, 12))}</div>
-            <div class="meta">Method: ${esc(d.method || 'demo')}</div>
-            <div class="meta">Created: ${esc(fmtDate(d.created_at))} · ${esc(timeAgo(d.created_at))}</div>
-            ${d.decided_by ? `<div class="meta">Decided by: ${esc(d.decided_by)} · ${esc(fmtDate(d.decided_at))}</div>` : ''}
+            <div class="user">${username}<span class="uid">${short(d.user_id)}</span></div>
+            <div class="meta">method: ${esc(d.method || '—')}</div>
+            <div class="meta">created ${esc(fmtDate(d.created_at))} · ${esc(timeAgo(d.created_at))}</div>
+            ${d.decided_at ? `<div class="meta">decided ${esc(fmtDate(d.decided_at))} by ${esc(d.decided_by || '—')}</div>` : ''}
           </div>
-          ${actions}
+          <div class="actions">
+            ${d.status === 'pending' ? `
+              <button class="btn approve" data-action="approve-deposit" data-id="${esc(d.id)}">Approve</button>
+              <button class="btn reject" data-action="reject-deposit" data-id="${esc(d.id)}">Reject</button>
+            ` : ''}
+          </div>
         </div>
       `;
     }).join('');
 
-    $$('#deposits-list [data-proof]').forEach(el => {
-      el.addEventListener('click', () => openLightbox(el.dataset.proof));
-    });
-    $$('#deposits-list [data-approve]').forEach(b => {
-      b.addEventListener('click', () => decideDeposit(b.dataset.approve, 'approve', b));
-    });
-    $$('#deposits-list [data-reject]').forEach(b => {
-      b.addEventListener('click', () => decideDeposit(b.dataset.reject, 'reject', b));
-    });
-  }
-
-  /* ---------- render users ---------- */
-  function renderUsers() {
-    const list = $('#users-list');
-    const q = ($('#user-search')?.value || '').trim().toLowerCase();
-    let users = state.users;
-    if (q) users = users.filter(u =>
-      (u.username || '').toLowerCase().includes(q) ||
-      (u.display_name || '').toLowerCase().includes(q));
-
-    if (!users.length) {
-      list.innerHTML = `<div class="empty">No users found.</div>`;
-      return;
-    }
-
-    list.innerHTML = users.map(u => `
-      <div class="user-card">
-        <div class="avatar" style="background:${esc(u.avatar_color || '#333')}">
-          ${esc(u.avatar_emoji || '👤')}
-        </div>
-        <div class="info">
-          <div class="name">${esc(u.display_name || u.username)}
-            ${u.is_suspended ? '<span class="status-badge rejected" style="margin-left:6px">suspended</span>' : ''}
-          </div>
-          <div class="sub">@${esc(u.username)} · ${esc(u.gender)} · ${esc(short(u.id))}</div>
-        </div>
-        <div class="balance">${fmtCents(u.balance_cents)}</div>
-        <div class="actions">
-          <button class="btn" data-credit="${esc(u.id)}">+ Credit</button>
-          <button class="btn ${u.is_suspended ? 'approve' : 'reject'}" data-suspend="${esc(u.id)}" data-suspended="${u.is_suspended ? '1' : '0'}">
-            ${u.is_suspended ? 'Unsuspend' : 'Suspend'}
-          </button>
-        </div>
-      </div>
-    `).join('');
-
-    $$('#users-list [data-credit]').forEach(b => {
-      b.addEventListener('click', () => creditUser(b.dataset.credit));
-    });
-    $$('#users-list [data-suspend]').forEach(b => {
-      b.addEventListener('click', () => toggleSuspend(b.dataset.suspend, b.dataset.suspended === '1'));
-    });
-  }
-
-  /* ---------- render reports ---------- */
-  function renderReports() {
-    const list = $('#reports-list');
-    if (!state.reports.length) {
-      list.innerHTML = `<div class="empty">No reports.</div>`;
-      return;
-    }
-    list.innerHTML = state.reports.map(r => `
-      <div class="report-card" data-id="${esc(r.id)}">
-        <div class="head">
-          <span class="status-badge ${r.status === 'open' ? 'pending' : r.status === 'actioned' ? 'approved' : 'rejected'}">${esc(r.status)}</span>
-          <span class="meta" style="font-family:var(--mono);font-size:11.5px;color:var(--dim)">${esc(short(r.id, 10))}</span>
-          <span class="meta" style="margin-left:auto;font-size:12px;color:var(--muted)">${esc(timeAgo(r.created_at))}</span>
-        </div>
-        <div class="reason">${esc(r.reason)}</div>
-        ${r.excerpt && r.excerpt.length ? `
-          <div class="excerpt">
-            ${r.excerpt.map(m => `<div>› ${esc((m.text || '').slice(0, 300))}</div>`).join('')}
-          </div>` : ''}
-        <div class="actions">
-          ${r.status !== 'reviewing' ? `<button class="btn" data-report="${esc(r.id)}" data-status="reviewing">Mark reviewing</button>` : ''}
-          ${r.status !== 'actioned'  ? `<button class="btn approve" data-report="${esc(r.id)}" data-status="actioned">Actioned</button>` : ''}
-          ${r.status !== 'dismissed' ? `<button class="btn reject"  data-report="${esc(r.id)}" data-status="dismissed">Dismiss</button>` : ''}
-        </div>
-      </div>
-    `).join('');
-
-    $$('#reports-list [data-report]').forEach(b => {
-      b.addEventListener('click', () => setReportStatus(b.dataset.report, b.dataset.status, b));
-    });
-  }
-
-  /* ---------- actions ---------- */
-  async function decideDeposit(id, decision, btn) {
-    if (decision === 'approve') {
-      if (!confirm('Approve this deposit and credit the user\'s wallet?')) return;
-    } else {
-      if (!confirm('Reject this deposit?')) return;
-    }
-    btn.disabled = true;
-    const orig = btn.textContent;
-    btn.innerHTML = `<span class="spinner"></span>`;
-    try {
-      await api(`/admin/deposits/${id}/${decision}`, { method: 'POST' });
-      toast(decision === 'approve' ? 'Deposit approved' : 'Deposit rejected', 'ok');
-      await Promise.all([loadDeposits(), loadStats()]);
-    } catch (e) {
-      if (e.status === 401 || e.status === 403) return logout();
-      toast(e.message, 'bad');
-      btn.disabled = false;
-      btn.textContent = orig;
-    }
-  }
-
-  async function creditUser(id) {
-    const raw = prompt('Amount to credit (in dollars, e.g. 5.00):');
-    if (raw === null) return;
-    const dollars = parseFloat(raw);
-    if (!isFinite(dollars) || dollars <= 0) {
-      toast('Invalid amount', 'bad');
-      return;
-    }
-    const cents = Math.round(dollars * 100);
-    try {
-      await api(`/admin/users/${id}/credit`, {
-        method: 'POST',
-        body: JSON.stringify({ amountCents: cents }),
+    /* wire proof thumbnails */
+    $$('.proof[data-proof]', host).forEach(el => {
+      el.addEventListener('click', () => {
+        $('#lightbox-img').src = el.dataset.proof;
+        $('#lightbox').hidden = false;
       });
-      toast(`Credited ${fmtCents(cents)}`, 'ok');
-      await loadUsers(true);
-      await loadStats();
+    });
+
+    /* wire actions */
+    $$('button[data-action="approve-deposit"]', host).forEach(b => {
+      b.addEventListener('click', () => decideDeposit(b.dataset.id, 'approve'));
+    });
+    $$('button[data-action="reject-deposit"]', host).forEach(b => {
+      b.addEventListener('click', () => decideDeposit(b.dataset.id, 'reject'));
+    });
+  }
+
+  async function decideDeposit(id, action) {
+    try {
+      await api(`/admin/deposits/${id}/${action}`, { method: 'POST' });
+      toast(`Deposit ${action === 'approve' ? 'approved' : 'rejected'}.`, 'ok');
+      await loadAll();
     } catch (e) {
-      if (e.status === 401 || e.status === 403) return logout();
-      toast(e.message, 'bad');
+      toast(e.message || 'Action failed', 'bad');
     }
+  }
+
+  /* ---------- withdrawals ---------- */
+  function renderWithdrawals() {
+    const host = $('#withdrawals-list');
+    const f = state.withdrawFilter;
+    const rows = state.withdrawals
+      .filter(w => !f || w.status === f)
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+    if (!rows.length) {
+      host.innerHTML = `<div class="empty">No ${esc(f || '')} withdrawals.</div>`;
+      return;
+    }
+
+    host.innerHTML = rows.map(w => {
+      const u = state.userMap.get(w.user_id);
+      const username = u?.username ? `@${esc(u.username)}` : 'unknown user';
+      return `
+        <div class="withdraw-card">
+          <div class="details">
+            <div class="row1">
+              <span class="amount">${fmtCents(w.amount_cents)}</span>
+              <span class="status-badge ${esc(w.status)}">${esc(w.status)}</span>
+            </div>
+            <div class="user">${username}<span class="uid">${short(w.user_id)}</span></div>
+            <div class="meta">method: ${esc(w.method || '—')}</div>
+            <div class="meta">account: ${esc(w.account || '—')}</div>
+            <div class="meta">created ${esc(fmtDate(w.created_at))} · ${esc(timeAgo(w.created_at))}</div>
+            ${w.decided_at ? `<div class="meta">decided ${esc(fmtDate(w.decided_at))} by ${esc(w.decided_by || '—')}</div>` : ''}
+          </div>
+          <div class="actions">
+            ${w.status === 'pending' ? `
+              <button class="btn approve" data-action="approve-withdraw" data-id="${esc(w.id)}">Approve &amp; Pay</button>
+              <button class="btn reject" data-action="reject-withdraw" data-id="${esc(w.id)}">Reject &amp; Refund</button>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    $$('button[data-action="approve-withdraw"]', host).forEach(b => {
+      b.addEventListener('click', () => decideWithdrawal(b.dataset.id, 'approve'));
+    });
+    $$('button[data-action="reject-withdraw"]', host).forEach(b => {
+      b.addEventListener('click', () => decideWithdrawal(b.dataset.id, 'reject'));
+    });
+  }
+
+  async function decideWithdrawal(id, action) {
+    try {
+      await api(`/admin/withdrawals/${id}/${action}`, { method: 'POST' });
+      toast(
+        action === 'approve'
+          ? 'Withdrawal approved — payout recorded.'
+          : 'Withdrawal rejected — amount refunded to user.',
+        'ok'
+      );
+      await loadAll();
+    } catch (e) {
+      toast(e.message || 'Action failed', 'bad');
+    }
+  }
+
+  /* ---------- users ---------- */
+  function renderUsers() {
+    const host = $('#users-list');
+    const q = ($('#user-search').value || '').trim().toLowerCase();
+    const rows = state.users
+      .filter(u => !q || (u.username || '').toLowerCase().includes(q))
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+    if (!rows.length) {
+      host.innerHTML = `<div class="empty">No users${q ? ' match that search' : ''}.</div>`;
+      return;
+    }
+
+    host.innerHTML = rows.map(u => {
+      const isFemale = u.gender === 'female';
+      const color = u.avatar_color || (isFemale ? '#ec4899' : '#7c5cff');
+      const bg = color + '33';
+      return `
+        <div class="user-card">
+          <div class="avatar" style="background:${esc(bg)};color:${esc(color)}">${esc(u.avatar_emoji || '😀')}</div>
+          <div class="info">
+            <div class="name">${esc(u.display_name || '—')} <span style="color:var(--muted);font-weight:400">@${esc(u.username || '')}</span></div>
+            <div class="sub">
+              ${esc(u.gender || '—')} · joined ${esc(fmtDate(u.created_at))}
+              ${u.is_suspended ? ' · <span style="color:var(--bad)">suspended</span>' : ''}
+            </div>
+          </div>
+          <div class="balance">${fmtCents(u.balance_cents || 0)}</div>
+          <div class="actions">
+            <button class="btn credit" data-action="credit" data-id="${esc(u.id)}" data-name="${esc(u.display_name || u.username)}">+ Credit</button>
+            <button class="btn ${u.is_suspended ? 'approve' : 'reject'}" data-action="suspend" data-id="${esc(u.id)}" data-suspended="${u.is_suspended ? '1' : '0'}">
+              ${u.is_suspended ? 'Unsuspend' : 'Suspend'}
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    $$('button[data-action="credit"]', host).forEach(b => {
+      b.addEventListener('click', () => openCreditModal(b.dataset.id, b.dataset.name));
+    });
+    $$('button[data-action="suspend"]', host).forEach(b => {
+      b.addEventListener('click', () => toggleSuspend(b.dataset.id, b.dataset.suspended === '1'));
+    });
   }
 
   async function toggleSuspend(id, currentlySuspended) {
-    const target = !currentlySuspended;
-    if (!confirm(target ? 'Suspend this user?' : 'Unsuspend this user?')) return;
     try {
       await api(`/admin/users/${id}/suspend`, {
         method: 'POST',
-        body: JSON.stringify({ suspended: target }),
+        body: JSON.stringify({ suspended: !currentlySuspended }),
       });
-      toast(target ? 'User suspended' : 'User unsuspended', 'ok');
-      await loadUsers(true);
-      await loadStats();
+      toast(currentlySuspended ? 'User unsuspended.' : 'User suspended.', 'ok');
+      await loadAll();
     } catch (e) {
-      if (e.status === 401 || e.status === 403) return logout();
-      toast(e.message, 'bad');
+      toast(e.message || 'Action failed', 'bad');
     }
   }
 
-  async function setReportStatus(id, status, btn) {
-    btn.disabled = true;
+  let creditUserId = null;
+  function openCreditModal(id, name) {
+    creditUserId = id;
+    $('#credit-modal-user').textContent = `Credit ${name || short(id)}`;
+    $('#credit-amount').value = '';
+    $('#credit-modal').hidden = false;
+    setTimeout(() => $('#credit-amount').focus(), 30);
+  }
+  $('#credit-cancel').addEventListener('click', () => { $('#credit-modal').hidden = true; creditUserId = null; });
+  $('#credit-confirm').addEventListener('click', async () => {
+    const dollars = Number($('#credit-amount').value);
+    const cents = Math.round(dollars * 100);
+    if (!Number.isInteger(cents) || cents <= 0) {
+      toast('Enter a valid amount.', 'bad');
+      return;
+    }
+    try {
+      await api(`/admin/users/${creditUserId}/credit`, {
+        method: 'POST',
+        body: JSON.stringify({ amountCents: cents }),
+      });
+      toast(`Credited ${fmtCents(cents)}.`, 'ok');
+      $('#credit-modal').hidden = true;
+      creditUserId = null;
+      await loadAll();
+    } catch (e) {
+      toast(e.message || 'Credit failed', 'bad');
+    }
+  });
+  $('#credit-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'credit-modal') { $('#credit-modal').hidden = true; creditUserId = null; }
+  });
+
+  $('#user-search').addEventListener('input', renderUsers);
+
+  /* ---------- reports ---------- */
+  function renderReports() {
+    const host = $('#reports-list');
+    const f = state.reportFilter;
+    const rows = state.reports
+      .filter(r => !f || r.status === f)
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+    if (!rows.length) {
+      host.innerHTML = `<div class="empty">No ${esc(f || '')} reports.</div>`;
+      return;
+    }
+
+    host.innerHTML = rows.map(r => {
+      const rep = state.userMap.get(r.reporter_id);
+      const repd = state.userMap.get(r.reported_id);
+      const excerpt = Array.isArray(r.excerpt) ? r.excerpt : [];
+      return `
+        <div class="report-card">
+          <div class="head">
+            <span class="status-badge ${r.status === 'open' ? 'pending' : r.status === 'actioned' ? 'approved' : 'rejected'}">${esc(r.status || 'open')}</span>
+            <span class="meta">reported ${esc(fmtDate(r.created_at))} · ${esc(timeAgo(r.created_at))}</span>
+          </div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:8px;font-size:12px;color:var(--muted)">
+            <span>reporter: <strong style="color:var(--text)">${rep ? '@'+esc(rep.username) : short(r.reporter_id)}</strong></span>
+            <span>reported: <strong style="color:var(--text)">${repd ? '@'+esc(repd.username) : short(r.reported_id)}</strong></span>
+          </div>
+          <div class="reason">${esc(r.reason || '—')}</div>
+          ${excerpt.length ? `
+            <div class="excerpt">
+              ${excerpt.map(e => `<div>· ${esc((e.text || '').slice(0, 200))}</div>`).join('')}
+            </div>
+          ` : ''}
+          <div class="actions">
+            <button class="btn" data-action="report-status" data-id="${esc(r.id)}" data-status="reviewing">Mark reviewing</button>
+            <button class="btn approve" data-action="report-status" data-id="${esc(r.id)}" data-status="actioned">Action</button>
+            <button class="btn reject" data-action="report-status" data-id="${esc(r.id)}" data-status="dismissed">Dismiss</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    $$('button[data-action="report-status"]', host).forEach(b => {
+      b.addEventListener('click', () => setReportStatus(b.dataset.id, b.dataset.status));
+    });
+  }
+
+  async function setReportStatus(id, status) {
     try {
       await api(`/admin/reports/${id}`, {
         method: 'POST',
         body: JSON.stringify({ status }),
       });
-      toast(`Report marked ${status}`, 'ok');
-      await loadReports();
+      toast(`Report marked ${status}.`, 'ok');
+      await loadAll();
     } catch (e) {
-      if (e.status === 401 || e.status === 403) return logout();
-      toast(e.message, 'bad');
-      btn.disabled = false;
+      toast(e.message || 'Action failed', 'bad');
     }
   }
 
-  /* ---------- lightbox ---------- */
-  function openLightbox(src) {
-    const lb = $('#lightbox');
-    $('#lightbox-img').src = src;
-    lb.hidden = false;
-    document.body.style.overflow = 'hidden';
-  }
-  function closeLightbox() {
-    $('#lightbox').hidden = true;
-    $('#lightbox-img').src = '';
-    document.body.style.overflow = '';
+  /* ---------- filters ---------- */
+  function wireFilters() {
+    $$('#deposit-filters .chip').forEach(c => {
+      c.addEventListener('click', () => {
+        $$('#deposit-filters .chip').forEach(x => x.classList.remove('active'));
+        c.classList.add('active');
+        state.depositFilter = c.dataset.filter;
+        renderDeposits();
+      });
+    });
+    $$('#withdraw-filter .chip').forEach(c => {
+      c.addEventListener('click', () => {
+        $$('#withdraw-filter .chip').forEach(x => x.classList.remove('active'));
+        c.classList.add('active');
+        state.withdrawFilter = c.dataset.filter;
+        renderWithdrawals();
+      });
+    });
+    $$('#report-filters .chip').forEach(c => {
+      c.addEventListener('click', () => {
+        $$('#report-filters .chip').forEach(x => x.classList.remove('active'));
+        c.classList.add('active');
+        state.reportFilter = c.dataset.filter;
+        renderReports();
+      });
+    });
   }
 
-  /* ---------- polling ---------- */
-  function startPoll() {
-    stopPoll();
-    state.poll = setInterval(() => {
-      if (!state.token) return;
-      loadStats();
-      if (state.tab === 'deposits') loadDeposits();
-    }, 8000);
-  }
-  function stopPoll() {
-    if (state.poll) clearInterval(state.poll);
-    state.poll = null;
-  }
+  /* ---------- lightbox ---------- */
+  $('#lightbox-close').addEventListener('click', () => { $('#lightbox').hidden = true; });
+  $('#lightbox').addEventListener('click', (e) => {
+    if (e.target.id === 'lightbox') $('#lightbox').hidden = true;
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      $('#lightbox').hidden = true;
+      $('#credit-modal').hidden = true;
+    }
+  });
+
+  /* ---------- global buttons ---------- */
+  $('#login-btn').addEventListener('click', doLogin);
+  $('#token-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); doLogin(); }
+  });
+  $('#refresh-btn').addEventListener('click', async () => {
+    await loadAll();
+    toast('Refreshed.', 'ok');
+  });
+  $('#logout-btn').addEventListener('click', logout);
 
   /* ---------- boot ---------- */
-  function enterApp() {
-    $('#login-gate').hidden = true;
-    $('#app').hidden = false;
-    loadStats();
-    loadUsers(true);
-    loadDeposits();
-    startPoll();
-  }
-
-  function bindEvents() {
-    // login
-    $('#login-btn').addEventListener('click', async () => {
-      const token = $('#token-input').value.trim();
-      if (!token) return;
-      const btn = $('#login-btn');
-      btn.disabled = true; btn.textContent = 'Signing in…';
-      $('#login-err').textContent = '';
+  (async function boot() {
+    wireFilters();
+    if (state.token) {
       try {
-        await tryLogin(token);
+        await tryLogin(state.token);
         enterApp();
+        return;
       } catch {
-        $('#login-err').textContent = 'Invalid admin token.';
-      } finally {
-        btn.disabled = false; btn.textContent = 'Sign in';
+        sessionStorage.removeItem('veil_admin_token');
+        state.token = '';
       }
-    });
-    $('#token-input').addEventListener('keydown', e => {
-      if (e.key === 'Enter') $('#login-btn').click();
-    });
-
-    // tabs
-    $$('#tabs button').forEach(b => {
-      b.addEventListener('click', () => switchTab(b.dataset.tab));
-    });
-
-    // refresh
-    $('#refresh-btn').addEventListener('click', async () => {
-      const btn = $('#refresh-btn');
-      btn.disabled = true; btn.textContent = '…';
-      try {
-        await Promise.all([loadStats(), loadUsers(true), loadDeposits()]);
-        if (state.tab === 'reports') await loadReports();
-        toast('Refreshed', 'ok');
-      } finally {
-        btn.disabled = false; btn.textContent = 'Refresh';
-      }
-    });
-
-    // logout
-    $('#logout-btn').addEventListener('click', logout);
-
-    // deposit filters
-    $$('#deposit-filters .chip').forEach(b => {
-      b.addEventListener('click', () => {
-        $$('#deposit-filters .chip').forEach(x => x.classList.remove('active'));
-        b.classList.add('active');
-        state.depositFilter = b.dataset.filter;
-        loadDeposits();
-      });
-    });
-
-    // report filters
-    $$('#report-filters .chip').forEach(b => {
-      b.addEventListener('click', () => {
-        $$('#report-filters .chip').forEach(x => x.classList.remove('active'));
-        b.classList.add('active');
-        state.reportFilter = b.dataset.filter;
-        loadReports();
-      });
-    });
-
-    // user search
-    $('#user-search')?.addEventListener('input', () => renderUsers());
-
-    // lightbox close
-    $('#lightbox-close').addEventListener('click', closeLightbox);
-    $('#lightbox').addEventListener('click', (e) => {
-      if (e.target.id === 'lightbox') closeLightbox();
-    });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !$('#lightbox').hidden) closeLightbox();
-    });
-  }
-
-  /* ---------- init ---------- */
-  bindEvents();
-
-  if (state.token) {
-    fetch('/admin/stats', { headers: { 'Authorization': `Bearer ${state.token}` } })
-      .then(r => { if (r.ok) enterApp(); else logout(); })
-      .catch(() => logout());
-  }
+    }
+    $('#login-gate').style.display = 'grid';
+  })();
 })();
 </script>
 </body>
