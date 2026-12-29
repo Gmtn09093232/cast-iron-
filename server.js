@@ -9,42 +9,24 @@
  *   users.total_spent_cents   int   — lifetime spend
  *   deposits                  table — pending/approved/rejected deposits
  *                                     (includes optional proof_url for photo proof)
+ *   withdrawals               table — pending/approved/rejected withdrawals
+ *                                     (female accounts only)
  *   transactions              table — immutable ledger of every credit/debit
  *
- *   • Sending a text message deducts MESSAGE_COST_CENTS.
- *   • Sending an attachment deducts ATTACHMENT_COST_CENTS.
+ *   • Sending a text message deducts MESSAGE_COST_CENTS   (MALE only; FEMALE text is FREE).
+ *   • Sending an attachment deducts ATTACHMENT_COST_CENTS (both genders).
  *   • Receiving is free.
+ *   • FEMALE EARNINGS: on EVERY male message (text / image / file / audio),
+ *     the female peer receives FEMALE_MESSAGE_SHARE_PCT % of the amount the
+ *     male was charged. Credited instantly, ledger row kind = 'earning'.
  *   • Deposits are created as 'pending'; admin approval credits the wallet
  *     (or AUTO_APPROVE_DEPOSITS=true auto-credits in dev).
  *   • Users can attach a photo proof (base64 data URL) to a deposit;
  *     the admin dashboard (admin.html) shows the image for review.
+ *   • WITHDRAWALS are FEMALE-ONLY. On request the amount is debited
+ *     immediately; admin approves (paid out) or rejects (auto-refund).
  *   • All deductions use an atomic SQL RPC (or a synchronous in-memory update)
- *     so concurrent sends can never overspend.
- *
- * ── REQUIRED SQL (run once in Supabase) ────────────────────────────────────
- *   ALTER TABLE deposits ADD COLUMN IF NOT EXISTS proof_url text;
- *
- *   -- Atomic balance mutation RPCs:
- *   create or replace function spend_balance(p_user_id uuid, p_amount int)
- *   returns table(new_balance int) language plpgsql as $$
- *   begin
- *     update users
- *        set balance_cents = balance_cents - p_amount,
- *            total_spent_cents = total_spent_cents + p_amount
- *      where id = p_user_id and balance_cents >= p_amount
- *      returning balance_cents into new_balance;
- *     return next;
- *   end $$;
- *
- *   create or replace function credit_balance(p_user_id uuid, p_amount int)
- *   returns table(new_balance int) language plpgsql as $$
- *   begin
- *     update users set balance_cents = balance_cents + p_amount
- *      where id = p_user_id
- *      returning balance_cents into new_balance;
- *     return next;
- *   end $$;
- * ───────────────────────────────────────────────────────────────────────────
+ *     so concurrent sends can never overspend. 
  */
 
 import 'dotenv/config';
@@ -93,6 +75,11 @@ const config = {
   autoApproveDeposits: String(process.env.AUTO_APPROVE_DEPOSITS || '').toLowerCase() === 'true'
                        && (process.env.NODE_ENV || 'development') !== 'production',
 
+  /* ✦ Female earnings + withdrawals */
+  femaleMessageSharePct: num(process.env.FEMALE_MESSAGE_SHARE_PCT, 50),
+  withdrawMinCents:      num(process.env.WITHDRAW_MIN_CENTS, 100),
+  withdrawMaxCents:      num(process.env.WITHDRAW_MAX_CENTS, 100000),
+
   /* ✦ PROOF — deposit photo proof limits */
   maxProofBytes:       num(process.env.MAX_PROOF_BYTES, 5 * 1024 * 1024),
 
@@ -104,6 +91,7 @@ const config = {
     registerPerHourPerIp: 10,
     loginPer15MinPerIp: 30,
     depositPerHourPerIp: 20,
+    withdrawPerHourPerIp: 10,
   },
 };
 
@@ -250,6 +238,7 @@ const mem = {
   blocks: [],
   transactions: [],
   deposits: [],
+  withdrawals: [],
 };
 
 const store = {
@@ -470,6 +459,25 @@ const store = {
     return { ok: true, balance: u.balance_cents };
   },
 
+  async withdrawBalance(userId, cents) {
+    if (!Number.isInteger(cents) || cents <= 0) return { ok: false, balance: 0 };
+    if (supabase) {
+      const { data, error } = await supabase.rpc('withdraw_balance', {
+        p_user_id: userId, p_amount: cents,
+      });
+      if (error) { console.error('[withdrawBalance]', error); return { ok: false, balance: 0 }; }
+      if (!data || !data.length) {
+        const u = await this.getUserById(userId);
+        return { ok: false, balance: u?.balance_cents || 0 };
+      }
+      return { ok: true, balance: data[0].new_balance };
+    }
+    const u = mem.users.get(userId);
+    if (!u || (u.balance_cents || 0) < cents) return { ok: false, balance: u?.balance_cents || 0 };
+    u.balance_cents -= cents;
+    return { ok: true, balance: u.balance_cents };
+  },
+
   async insertTransaction(row) {
     if (supabase) {
       const { error } = await supabase.from('transactions').insert(row);
@@ -504,7 +512,6 @@ const store = {
   },
 
   /* ---- Deposits ---- */
-  /* ✦ PROOF — createDeposit now accepts proofUrl (base64 data URL, or null) */
   async createDeposit({ userId, amountCents, method, proofUrl }) {
     const row = {
       user_id: userId,
@@ -560,6 +567,68 @@ const store = {
       return data;
     }
     const rows = status ? mem.deposits.filter((d) => d.status === status) : mem.deposits;
+    return rows.slice(-200).reverse();
+  },
+
+  /* ---- ✦ Withdrawals (female only) ---- */
+  async createWithdrawal({ userId, amountCents, method, account }) {
+    const row = {
+      user_id: userId,
+      amount_cents: amountCents,
+      method: method || 'telegram',
+      account: account || null,
+      status: 'pending',
+    };
+    if (supabase) {
+      const { data, error } = await supabase.from('withdrawals').insert(row).select('*').single();
+      if (error) throw error;
+      return data;
+    }
+    const w = {
+      ...row,
+      id: randomUUID(),
+      created_at: new Date().toISOString(),
+      decided_at: null,
+      decided_by: null,
+    };
+    mem.withdrawals.push(w);
+    return w;
+  },
+
+  async getWithdrawal(id) {
+    if (!UUID_RE.test(id)) return null;
+    if (supabase) {
+      const { data, error } = await supabase.from('withdrawals').select('*').eq('id', id).maybeSingle();
+      if (error) throw error;
+      return data;
+    }
+    return mem.withdrawals.find((w) => w.id === id) || null;
+  },
+
+  async decideWithdrawal(id, status, decidedBy) {
+    const patch = { status, decided_at: new Date().toISOString(), decided_by: decidedBy || 'admin' };
+    if (supabase) {
+      const { data, error } = await supabase.from('withdrawals').update(patch).eq('id', id).select('*').single();
+      if (error) throw error;
+      return data;
+    }
+    const w = mem.withdrawals.find((x) => x.id === id);
+    if (w) Object.assign(w, patch);
+    return w;
+  },
+
+  async listWithdrawals(status, userId) {
+    if (supabase) {
+      let q = supabase.from('withdrawals').select('*').order('created_at', { ascending: false }).limit(200);
+      if (status) q = q.eq('status', status);
+      if (userId) q = q.eq('user_id', userId);
+      const { data, error } = await q;
+      if (error) throw error;
+      return data;
+    }
+    let rows = mem.withdrawals;
+    if (status) rows = rows.filter((w) => w.status === status);
+    if (userId) rows = rows.filter((w) => w.user_id === userId);
     return rows.slice(-200).reverse();
   },
 };
@@ -761,7 +830,6 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use(cors({ origin: config.clientOrigins.length ? config.clientOrigins : true, credentials: false }));
-/* ✦ PROOF — larger JSON body to fit a base64 proof image (up to ~7 MB overhead) */
 app.use(express.json({ limit: '8mb' }));
 
 const httpServer = http.createServer(app);
@@ -798,6 +866,7 @@ function publicUser(u) {
     avatarEmoji: u.avatar_emoji,
     matchGender: u.gender === 'male' ? 'female' : 'male',
     balanceCents: u.balance_cents || 0,
+    canWithdraw: u.gender === 'female',
   };
 }
 
@@ -1028,6 +1097,13 @@ app.get('/wallet/me', authMiddleware, async (req, res) => {
       attachmentCostCents: config.attachmentCostCents,
       depositMinCents: config.depositMinCents,
       depositMaxCents: config.depositMaxCents,
+
+      /* ✦ female-only withdrawal + earnings info */
+      gender: u.gender,
+      canWithdraw: u.gender === 'female',
+      femaleMessageSharePct: config.femaleMessageSharePct,
+      withdrawMinCents: config.withdrawMinCents,
+      withdrawMaxCents: config.withdrawMaxCents,
     });
   } catch (e) {
     console.error('[wallet/me]', e);
@@ -1046,7 +1122,7 @@ app.get('/wallet/transactions', authMiddleware, async (req, res) => {
   }
 });
 
-/* ✦ PROOF — deposit endpoint now validates & stores an optional proof image */
+/* ✦ Deposit — validates & stores an optional proof image */
 app.post('/wallet/deposit', authMiddleware, async (req, res) => {
   try {
     const ip = req.ip || 'unknown';
@@ -1064,7 +1140,7 @@ app.post('/wallet/deposit', authMiddleware, async (req, res) => {
     }
     const method = String(req.body?.method || 'demo').slice(0, 32);
 
-    /* --- ✦ PROOF validation --- */
+    /* --- Proof validation --- */
     let proofUrl = null;
     const proofDataUrl = req.body?.proofDataUrl;
     if (proofDataUrl != null && proofDataUrl !== '') {
@@ -1087,9 +1163,6 @@ app.post('/wallet/deposit', authMiddleware, async (req, res) => {
       proofUrl = proofDataUrl;
     }
 
-    // TODO: in production, create a payment intent with your gateway here
-    // and only credit on webhook confirmation. For now we store a pending
-    // deposit that admin (or dev auto-approve) settles.
     const deposit = await store.createDeposit({
       userId: req.user.id, amountCents, method, proofUrl,
     });
@@ -1103,6 +1176,87 @@ app.post('/wallet/deposit', authMiddleware, async (req, res) => {
   } catch (e) {
     console.error('[wallet/deposit]', e);
     res.status(500).json({ error: 'server_error', message: 'Deposit failed' });
+  }
+});
+
+/* ✦ FEMALE-ONLY withdrawal request — debits immediately, admin settles */
+app.post('/wallet/withdraw', authMiddleware, async (req, res) => {
+  try {
+    if (req.user.gender !== 'female') {
+      return res.status(403).json({
+        error: 'withdraw_female_only',
+        message: 'Withdrawals are available for female accounts only.',
+      });
+    }
+
+    const ip = req.ip || 'unknown';
+    if (!httpAllow(`wd:${ip}`, config.rateLimits.withdrawPerHourPerIp, 3_600_000)) {
+      return res.status(429).json({ error: 'rate_limited', message: 'Too many withdrawal requests.' });
+    }
+
+    const amountCents = Math.trunc(Number(req.body?.amountCents));
+    if (
+      !Number.isInteger(amountCents) ||
+      amountCents < config.withdrawMinCents ||
+      amountCents > config.withdrawMaxCents
+    ) {
+      return res.status(400).json({
+        error: 'invalid_amount',
+        message: `Amount must be between ${formatCents(config.withdrawMinCents)} and ${formatCents(config.withdrawMaxCents)}.`,
+      });
+    }
+
+    const method = String(req.body?.method || 'telegram').slice(0, 32);
+    const account = cleanText(req.body?.account, 120);
+    if (!account) {
+      return res.status(400).json({ error: 'invalid_account', message: 'Payout account is required.' });
+    }
+
+    const debit = await store.withdrawBalance(req.user.id, amountCents);
+    if (!debit.ok) {
+      return res.status(400).json({
+        error: 'insufficient_balance',
+        message: 'Insufficient balance.',
+        balanceCents: debit.balance,
+      });
+    }
+
+    const withdrawal = await store.createWithdrawal({
+      userId: req.user.id, amountCents, method, account,
+    });
+
+    await store.insertTransaction({
+      user_id: req.user.id,
+      kind: 'withdrawal',
+      amount_cents: -amountCents,
+      ref: withdrawal.id,
+      meta: { method, account },
+    });
+
+    emitToUser(req.user.id, 'wallet:update', {
+      balanceCents: debit.balance,
+      deltaCents: -amountCents,
+      reason: 'withdrawal',
+    });
+
+    res.json({ withdrawal, balanceCents: debit.balance });
+  } catch (e) {
+    console.error('[wallet/withdraw]', e);
+    res.status(500).json({ error: 'server_error', message: 'Withdrawal failed' });
+  }
+});
+
+app.get('/wallet/withdrawals', authMiddleware, async (req, res) => {
+  try {
+    if (req.user.gender !== 'female') {
+      return res.status(403).json({ error: 'withdraw_female_only' });
+    }
+    const status = req.query.status ? String(req.query.status) : undefined;
+    const withdrawals = await store.listWithdrawals(status, req.user.id);
+    res.json({ withdrawals });
+  } catch (e) {
+    console.error('[wallet/withdrawals]', e);
+    res.status(500).json({ error: 'server_error' });
   }
 });
 
@@ -1132,6 +1286,7 @@ app.get('/admin/stats', adminAuth, async (req, res) => {
     }
 
     const pendingDeposits = (await store.listDeposits('pending')).length;
+    const pendingWithdrawals = (await store.listWithdrawals('pending')).length;
     const totalBalanceCents = await store.totalBalanceCents();
 
     res.json({
@@ -1152,6 +1307,7 @@ app.get('/admin/stats', adminAuth, async (req, res) => {
       counters: { ...live.counters },
       wallet: {
         pendingDeposits,
+        pendingWithdrawals,
         totalBalanceCents,
       },
       system: {
@@ -1280,12 +1436,74 @@ app.post('/admin/deposits/:id/reject', adminAuth, async (req, res) => {
   }
 });
 
+/* ---- ✦ Admin withdrawals ---- */
+async function settleWithdrawal(id, decision, decidedBy) {
+  const w = await store.getWithdrawal(id);
+  if (!w) return null;
+  if (w.status !== 'pending') return w;                 // idempotent
+  const updated = await store.decideWithdrawal(id, decision, decidedBy);
+
+  if (decision === 'rejected') {
+    // refund the amount that was deducted on request
+    const { balance } = await store.creditBalance(w.user_id, w.amount_cents);
+    await store.insertTransaction({
+      user_id: w.user_id,
+      kind: 'withdrawal_refund',
+      amount_cents: w.amount_cents,
+      ref: w.id,
+      meta: { decidedBy },
+    });
+    emitToUser(w.user_id, 'wallet:update', {
+      balanceCents: balance,
+      deltaCents: w.amount_cents,
+      reason: 'withdrawal_refund',
+    });
+  } else {
+    emitToUser(w.user_id, 'withdrawal:update', {
+      id: w.id, status: 'approved', amountCents: w.amount_cents,
+    });
+  }
+  return updated;
+}
+
+app.get('/admin/withdrawals', adminAuth, async (req, res) => {
+  try {
+    const status = req.query.status ? String(req.query.status) : undefined;
+    const withdrawals = await store.listWithdrawals(status);
+    res.json({ withdrawals });
+  } catch (e) {
+    console.error('[admin/withdrawals]', e);
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+app.post('/admin/withdrawals/:id/approve', adminAuth, async (req, res) => {
+  try {
+    const w = await settleWithdrawal(req.params.id, 'approved', 'admin');
+    if (!w) return res.status(404).json({ error: 'not_found' });
+    res.json({ withdrawal: w });
+  } catch (e) {
+    console.error('[admin/withdrawal approve]', e);
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+app.post('/admin/withdrawals/:id/reject', adminAuth, async (req, res) => {
+  try {
+    const w = await settleWithdrawal(req.params.id, 'rejected', 'admin');
+    if (!w) return res.status(404).json({ error: 'not_found' });
+    res.json({ withdrawal: w });
+  } catch (e) {
+    console.error('[admin/withdrawal reject]', e);
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
 /* ==================================================================== *
  *  STATIC
  * ==================================================================== */
 app.get('/health', (req, res) => res.json({ ok: true }));
 app.get('/', (req, res) => res.sendFile(path.join(process.cwd(), 'index.html')));
-/* ✦ PROOF — serve admin.html from the same directory */
 app.get('/admin', (req, res) => res.sendFile(path.join(process.cwd(), 'admin.html')));
 app.get('/admin.html', (req, res) => res.sendFile(path.join(process.cwd(), 'admin.html')));
 
@@ -1356,6 +1574,10 @@ io.on('connection', (socket) => {
     attachmentCostCents: config.attachmentCostCents,
     depositMinCents: config.depositMinCents,
     depositMaxCents: config.depositMaxCents,
+    canWithdraw: user.gender === 'female',
+    femaleMessageSharePct: config.femaleMessageSharePct,
+    withdrawMinCents: config.withdrawMinCents,
+    withdrawMaxCents: config.withdrawMaxCents,
   });
 
   /* Resume an active chat after reconnect */
@@ -1470,8 +1692,15 @@ io.on('connection', (socket) => {
       parsedForAttachment = parsed;
     }
 
-    /* ---- Charge sender ---- */
-    const costCents = (type === 'text') ? config.messageCostCents : config.attachmentCostCents;
+    /* ---- Charge sender ----
+       ✦ FEMALE text is FREE.
+       ✦ FEMALE attachments are still charged (attachmentCostCents).
+       ✦ MALE text / image / file / audio are all charged normally. */
+    const isFemaleFreeText = (type === 'text' && user.gender === 'female');
+    const costCents = isFemaleFreeText
+      ? 0
+      : (type === 'text' ? config.messageCostCents : config.attachmentCostCents);
+
     if (costCents > 0) {
       const spend = await store.spendBalance(userId, costCents);
       if (!spend.ok) {
@@ -1535,6 +1764,42 @@ io.on('connection', (socket) => {
         ref: msg.id,
         meta: { chatId: chat.chatId, type },
       }).catch(() => {});
+    }
+
+    /* ---- ✦ Female earning: 50% of EVERY male message charge
+            (text, image, file, audio) ---- */
+    if (
+      user.gender === 'male' &&
+      config.femaleMessageSharePct > 0 &&
+      costCents > 0
+    ) {
+      const female = chat.members.find((m) => m.id !== userId && m.gender === 'female');
+      if (female) {
+        const shareCents = Math.floor((costCents * config.femaleMessageSharePct) / 100);
+        if (shareCents > 0) {
+          const credit = await store.creditBalance(female.id, shareCents);
+          if (credit.ok) {
+            store.insertTransaction({
+              user_id: female.id,
+              kind: 'earning',
+              amount_cents: shareCents,
+              ref: msg.id,
+              meta: {
+                chatId: chat.chatId,
+                fromUserId: userId,
+                msgType: type,
+                sharePct: config.femaleMessageSharePct,
+              },
+            }).catch(() => {});
+
+            emitToUser(female.id, 'wallet:update', {
+              balanceCents: credit.balance,
+              deltaCents: shareCents,
+              reason: 'female_earning',
+            });
+          }
+        }
+      }
     }
 
     /* ---- Ack + fanout ---- */
@@ -1764,7 +2029,9 @@ setInterval(() => {
 httpServer.listen(config.port, () => {
   console.log(`[veil] listening on http://localhost:${config.port}`);
   console.log(`[veil] database: ${dbEnabled ? 'supabase' : 'in-memory (dev only)'}`);
-  console.log(`[veil] message cost: ${formatCents(config.messageCostCents)}, attachment cost: ${formatCents(config.attachmentCostCents)}`);
+  console.log(`[veil] message cost: ${formatCents(config.messageCostCents)} (female text FREE), attachment cost: ${formatCents(config.attachmentCostCents)}`);
+  console.log(`[veil] female share of male charges: ${config.femaleMessageSharePct}%`);
+  console.log(`[veil] withdrawals: FEMALE ONLY · min ${formatCents(config.withdrawMinCents)} · max ${formatCents(config.withdrawMaxCents)}`);
   console.log(`[veil] auto-approve deposits: ${config.autoApproveDeposits ? 'ON (dev)' : 'OFF'}`);
   console.log(`[veil] max proof image: ${formatBytes(config.maxProofBytes)}`);
   console.log(`[veil] admin dashboard: http://localhost:${config.port}/admin`);
