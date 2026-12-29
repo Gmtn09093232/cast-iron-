@@ -2,31 +2,59 @@
  * Anonymous Male & Female Chat — complete backend (single file)
  * Node.js + Express + Socket.IO + Supabase (with in-memory fallback for local dev)
  *
- * Run:  npm start   (or: node server.js)
+ * ── WALLET RULES ───────────────────────────────────────────────────────────
+ *   • FEMALE: text, image, file, audio are ALL FREE (cost 0).
+ *   • FEMALE earns FEMALE_MESSAGE_SHARE_PCT % (default 50%) of EVERY male
+ *     message charge (text / image / file / audio).
+ *   • MALE: text deducts MESSAGE_COST_CENTS; attachments deduct
+ *     ATTACHMENT_COST_CENTS. Insufficient balance => cannot send anything.
+ *   • WITHDRAWALS are FEMALE-ONLY. Request debits immediately; admin approves
+ *     (payout) or rejects (auto-refund).
  *
- * ── WALLET SYSTEM ──────────────────────────────────────────────────────────
- *   users.balance_cents       int   — current wallet balance (integer cents)
- *   users.total_spent_cents   int   — lifetime spend
- *   deposits                  table — pending/approved/rejected deposits
- *                                     (includes optional proof_url for photo proof)
- *   withdrawals               table — pending/approved/rejected withdrawals
- *                                     (female accounts only)
- *   transactions              table — immutable ledger of every credit/debit
+ * ── REQUIRED SQL (run once in Supabase) ────────────────────────────────────
+ *   ALTER TABLE deposits ADD COLUMN IF NOT EXISTS proof_url text;
  *
- *   • Sending a text message deducts MESSAGE_COST_CENTS   (MALE only; FEMALE text is FREE).
- *   • Sending an attachment deducts ATTACHMENT_COST_CENTS (both genders).
- *   • Receiving is free.
- *   • FEMALE EARNINGS: on EVERY male message (text / image / file / audio),
- *     the female peer receives FEMALE_MESSAGE_SHARE_PCT % of the amount the
- *     male was charged. Credited instantly, ledger row kind = 'earning'.
- *   • Deposits are created as 'pending'; admin approval credits the wallet
- *     (or AUTO_APPROVE_DEPOSITS=true auto-credits in dev).
- *   • Users can attach a photo proof (base64 data URL) to a deposit;
- *     the admin dashboard (admin.html) shows the image for review.
- *   • WITHDRAWALS are FEMALE-ONLY. On request the amount is debited
- *     immediately; admin approves (paid out) or rejects (auto-refund).
- *   • All deductions use an atomic SQL RPC (or a synchronous in-memory update)
- *     so concurrent sends can never overspend. 
+ *   create table if not exists withdrawals (
+ *     id uuid primary key default gen_random_uuid(),
+ *     user_id uuid not null references users(id),
+ *     amount_cents int not null,
+ *     method text default 'telegram',
+ *     account text,
+ *     status text default 'pending',
+ *     decided_at timestamptz,
+ *     decided_by text,
+ *     created_at timestamptz default now()
+ *   );
+ *
+ *   create or replace function spend_balance(p_user_id uuid, p_amount int)
+ *   returns table(new_balance int) language plpgsql as $$
+ *   begin
+ *     update users
+ *        set balance_cents = balance_cents - p_amount,
+ *            total_spent_cents = total_spent_cents + p_amount
+ *      where id = p_user_id and balance_cents >= p_amount
+ *      returning balance_cents into new_balance;
+ *     return next;
+ *   end $$;
+ *
+ *   create or replace function credit_balance(p_user_id uuid, p_amount int)
+ *   returns table(new_balance int) language plpgsql as $$
+ *   begin
+ *     update users set balance_cents = balance_cents + p_amount
+ *      where id = p_user_id
+ *      returning balance_cents into new_balance;
+ *     return next;
+ *   end $$;
+ *
+ *   create or replace function withdraw_balance(p_user_id uuid, p_amount int)
+ *   returns table(new_balance int) language plpgsql as $$
+ *   begin
+ *     update users
+ *        set balance_cents = balance_cents - p_amount
+ *      where id = p_user_id and balance_cents >= p_amount
+ *      returning balance_cents into new_balance;
+ *     return next;
+ *   end $$;
  */
 
 import 'dotenv/config';
@@ -66,21 +94,21 @@ const config = {
   maxChatAttachmentBytes: num(process.env.MAX_CHAT_ATTACHMENT_BYTES, 30 * 1024 * 1024),
   maxHttpBufferSize:      num(process.env.MAX_HTTP_BUFFER_SIZE, 1e7),
 
-  /* Wallet */
-  messageCostCents:    num(process.env.MESSAGE_COST_CENTS, 1),
-  attachmentCostCents: num(process.env.ATTACHMENT_COST_CENTS, 5),
+  /* Wallet — integer cents, never below 1 so male can never send for free */
+  messageCostCents:    Math.max(1, Math.round(num(process.env.MESSAGE_COST_CENTS, 10))),
+  attachmentCostCents: Math.max(1, Math.round(num(process.env.ATTACHMENT_COST_CENTS, 10))),
   depositMinCents:     num(process.env.DEPOSIT_MIN_CENTS, 100),
   depositMaxCents:     num(process.env.DEPOSIT_MAX_CENTS, 10000),
   signupBonusCents:    num(process.env.SIGNUP_BONUS_CENTS, 0),
   autoApproveDeposits: String(process.env.AUTO_APPROVE_DEPOSITS || '').toLowerCase() === 'true'
                        && (process.env.NODE_ENV || 'development') !== 'production',
 
-  /* ✦ Female earnings + withdrawals */
+  /* Female earnings + withdrawals */
   femaleMessageSharePct: num(process.env.FEMALE_MESSAGE_SHARE_PCT, 50),
   withdrawMinCents:      num(process.env.WITHDRAW_MIN_CENTS, 100),
   withdrawMaxCents:      num(process.env.WITHDRAW_MAX_CENTS, 100000),
 
-  /* ✦ PROOF — deposit photo proof limits */
+  /* Deposit proof limits */
   maxProofBytes:       num(process.env.MAX_PROOF_BYTES, 5 * 1024 * 1024),
 
   rateLimits: {
@@ -570,7 +598,7 @@ const store = {
     return rows.slice(-200).reverse();
   },
 
-  /* ---- ✦ Withdrawals (female only) ---- */
+  /* ---- Withdrawals (female only) ---- */
   async createWithdrawal({ userId, amountCents, method, account }) {
     const row = {
       user_id: userId,
@@ -1097,8 +1125,6 @@ app.get('/wallet/me', authMiddleware, async (req, res) => {
       attachmentCostCents: config.attachmentCostCents,
       depositMinCents: config.depositMinCents,
       depositMaxCents: config.depositMaxCents,
-
-      /* ✦ female-only withdrawal + earnings info */
       gender: u.gender,
       canWithdraw: u.gender === 'female',
       femaleMessageSharePct: config.femaleMessageSharePct,
@@ -1122,7 +1148,6 @@ app.get('/wallet/transactions', authMiddleware, async (req, res) => {
   }
 });
 
-/* ✦ Deposit — validates & stores an optional proof image */
 app.post('/wallet/deposit', authMiddleware, async (req, res) => {
   try {
     const ip = req.ip || 'unknown';
@@ -1140,7 +1165,6 @@ app.post('/wallet/deposit', authMiddleware, async (req, res) => {
     }
     const method = String(req.body?.method || 'demo').slice(0, 32);
 
-    /* --- Proof validation --- */
     let proofUrl = null;
     const proofDataUrl = req.body?.proofDataUrl;
     if (proofDataUrl != null && proofDataUrl !== '') {
@@ -1179,7 +1203,6 @@ app.post('/wallet/deposit', authMiddleware, async (req, res) => {
   }
 });
 
-/* ✦ FEMALE-ONLY withdrawal request — debits immediately, admin settles */
 app.post('/wallet/withdraw', authMiddleware, async (req, res) => {
   try {
     if (req.user.gender !== 'female') {
@@ -1436,7 +1459,7 @@ app.post('/admin/deposits/:id/reject', adminAuth, async (req, res) => {
   }
 });
 
-/* ---- ✦ Admin withdrawals ---- */
+/* ---- Admin withdrawals ---- */
 async function settleWithdrawal(id, decision, decidedBy) {
   const w = await store.getWithdrawal(id);
   if (!w) return null;
@@ -1444,7 +1467,6 @@ async function settleWithdrawal(id, decision, decidedBy) {
   const updated = await store.decideWithdrawal(id, decision, decidedBy);
 
   if (decision === 'rejected') {
-    // refund the amount that was deducted on request
     const { balance } = await store.creditBalance(w.user_id, w.amount_cents);
     await store.insertTransaction({
       user_id: w.user_id,
@@ -1693,11 +1715,10 @@ io.on('connection', (socket) => {
     }
 
     /* ---- Charge sender ----
-       ✦ FEMALE text is FREE.
-       ✦ FEMALE attachments are still charged (attachmentCostCents).
-       ✦ MALE text / image / file / audio are all charged normally. */
-    const isFemaleFreeText = (type === 'text' && user.gender === 'female');
-    const costCents = isFemaleFreeText
+       ✦ FEMALE: text, image, file, audio are ALL FREE (cost 0).
+       ✦ MALE: text costs messageCostCents; image/file/audio cost attachmentCostCents.
+       ✦ MALE with insufficient balance cannot send ANY type. */
+    const costCents = user.gender === 'female'
       ? 0
       : (type === 'text' ? config.messageCostCents : config.attachmentCostCents);
 
@@ -1705,7 +1726,7 @@ io.on('connection', (socket) => {
       const spend = await store.spendBalance(userId, costCents);
       if (!spend.ok) {
         return appError(socket, 'insufficient_balance',
-          `Insufficient balance (need ${formatCents(costCents)}).`,
+          `Insufficient balance (need ${formatCents(costCents)}). Please deposit to send ${type === 'text' ? 'messages' : 'attachments'}.`,
           { clientId, requiredCents: costCents, balanceCents: spend.balance });
       }
       socket.emit('wallet:update', {
@@ -1755,7 +1776,7 @@ io.on('connection', (socket) => {
     chat.lastActivity = Date.now();
     if (parsedForAttachment) chat.totalAttachmentBytes += parsedForAttachment.size;
 
-    /* ---- Ledger row (fire-and-forget) ---- */
+    /* ---- Ledger row for sender (fire-and-forget) ---- */
     if (costCents > 0) {
       store.insertTransaction({
         user_id: userId,
@@ -2029,7 +2050,7 @@ setInterval(() => {
 httpServer.listen(config.port, () => {
   console.log(`[veil] listening on http://localhost:${config.port}`);
   console.log(`[veil] database: ${dbEnabled ? 'supabase' : 'in-memory (dev only)'}`);
-  console.log(`[veil] message cost: ${formatCents(config.messageCostCents)} (female text FREE), attachment cost: ${formatCents(config.attachmentCostCents)}`);
+  console.log(`[veil] FEMALE: text/image/file/audio FREE · MALE: text ${formatCents(config.messageCostCents)}, attachments ${formatCents(config.attachmentCostCents)}`);
   console.log(`[veil] female share of male charges: ${config.femaleMessageSharePct}%`);
   console.log(`[veil] withdrawals: FEMALE ONLY · min ${formatCents(config.withdrawMinCents)} · max ${formatCents(config.withdrawMaxCents)}`);
   console.log(`[veil] auto-approve deposits: ${config.autoApproveDeposits ? 'ON (dev)' : 'OFF'}`);
