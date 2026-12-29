@@ -488,6 +488,10 @@ const MAX_VOICE_SECONDS = 180;
 const IMAGE_MAX_DIM   = 1600;
 const IMAGE_QUALITY   = 0.85;
 
+const DEPOSIT_METHOD = 'telebirr';
+const DEPOSIT_METHOD_LABEL = 'Telebirr';
+const DEPOSIT_NUMBER = '0906151003';
+
 /* ==================================================================== *
  *  STATE
  * ==================================================================== */
@@ -844,6 +848,14 @@ function refreshGenderUI() {
     inputEl.placeholder = maleCantText
       ? 'No balance — deposit to send messages…'
       : 'Type a message…';
+        /* ✦ Female accounts: hide Deposit button and fix balance-button hint */
+  const depositBtn = $('btn-deposit');
+  if (depositBtn) depositBtn.classList.toggle('hidden', female);
+
+  const chatBalBtn = $('chat-balance');
+  if (chatBalBtn) {
+    chatBalBtn.title = female ? 'Wallet balance' : 'Wallet balance — click to deposit';
+  }
   }
 }
 
@@ -1022,10 +1034,22 @@ $('btn-deposit').addEventListener('click', openDepositModal);
 $('chat-balance').addEventListener('click', openDepositModal);
 
 function openDepositModal() {
+  /* ✦ Female accounts never deposit — messages are free and they only earn */
+  if (isFemaleUser()) {
+    toast('Deposits are not available for female accounts — your messages are free.', 'info');
+    return;
+  }
+
   openModal({
     title: 'Deposit funds',
-    body: `Between ${fmtCents(S.wallet.depositMinCents)} and ${fmtCents(S.wallet.depositMaxCents)}. Attach a payment screenshot for admin review.`,
+    body: `Send payment via ${DEPOSIT_METHOD_LABEL}, then attach the payment screenshot for admin review. Amount between ${fmtCents(S.wallet.depositMinCents)} and ${fmtCents(S.wallet.depositMaxCents)}.`,
     fields: `
+      <div class="rounded-xl border border-accent/30 bg-accent/10 p-3 mb-3 text-xs text-slate-300 leading-relaxed">
+        <div class="font-semibold text-accent-soft mb-1">${esc(DEPOSIT_METHOD_LABEL)} payment details</div>
+        <div>Send to: <span class="font-mono text-white text-sm select-all">${esc(DEPOSIT_NUMBER)}</span></div>
+        <div class="text-slate-400 mt-1">Method: <span class="text-slate-200">${esc(DEPOSIT_METHOD_LABEL)}</span></div>
+        <div class="text-slate-400 mt-1">After sending, enter the amount below and attach a screenshot.</div>
+      </div>
       <label class="block text-xs text-slate-400 mb-1">Amount</label>
       <div class="relative mb-3">
         <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
@@ -1033,8 +1057,8 @@ function openDepositModal() {
           class="w-full bg-ink-800 border border-white/10 rounded-xl pl-7 pr-3 py-2.5 text-sm outline-none focus:border-accent" />
       </div>
       <label class="block text-xs text-slate-400 mb-1">Method</label>
-      <input id="m-method" type="text" value="telegram" maxlength="32"
-        class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent mb-3" />
+      <input id="m-method" type="text" value="${esc(DEPOSIT_METHOD_LABEL)}" readonly
+        class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none opacity-80 cursor-not-allowed mb-3" />
       <label class="block text-xs text-slate-400 mb-1">Proof screenshot (optional)</label>
       <input id="m-proof" type="file" accept="image/*"
         class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-xs outline-none focus:border-accent" />
@@ -1042,7 +1066,7 @@ function openDepositModal() {
     `,
     onConfirm: async () => {
       const amountCents = Math.round(Number($('m-amount').value) * 100);
-      const method = $('m-method').value.trim() || 'telegram';
+      const method = DEPOSIT_METHOD;
       const proofFile = $('m-proof').files?.[0];
 
       if (!Number.isInteger(amountCents) || amountCents <= 0) {
@@ -1073,7 +1097,7 @@ function openDepositModal() {
     },
   });
 }
-
+  
 /* ✦ Withdrawal flow (female-only) */
 function openWithdrawModal() {
   if (!S.wallet.canWithdraw) {
