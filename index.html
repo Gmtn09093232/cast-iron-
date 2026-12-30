@@ -30,6 +30,7 @@
     };
   </script>
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <!-- Force v7.2+ SDK so openInvoice is supported inside Telegram -->
   <script src="https://telegram.org/js/telegram-web-app.js?v=7.2"></script>
 
   <style>
@@ -577,11 +578,6 @@ function fmtStars(n) {
   const v = Math.trunc(Number(n) || 0);
   return `${v} ⭐`;
 }
-function fmtCents(c) {
-  const n = Number(c) || 0;
-  const sign = n < 0 ? '-' : '';
-  return `${sign}$${(Math.abs(n) / 100).toFixed(2)}`;
-}
 function dateLabel(ts) {
   const d = new Date(ts), now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -618,6 +614,39 @@ async function apiFetch(path, opts = {}) {
     });
   }
   return data;
+}
+
+/* ==================================================================== *
+ *  TELEGRAM MINI APP HELPERS
+ * ==================================================================== */
+function getTelegramWebApp() {
+  return window.Telegram?.WebApp || null;
+}
+
+function isInsideTelegramMiniApp() {
+  const tg = getTelegramWebApp();
+  if (!tg) return false;
+  // In a regular browser, telegram-web-app.js still defines openInvoice,
+  // but platform is 'unknown' and initData is empty. Calling openInvoice there throws WebAppMethodUnsupported.
+  return !!(tg.platform && tg.platform !== 'unknown');
+}
+
+function isTelegramVersionAtLeast(minVersion) {
+  const tg = getTelegramWebApp();
+  if (!tg) return false;
+  if (typeof tg.isVersionAtLeast === 'function') {
+    try { return tg.isVersionAtLeast(minVersion); } catch { return false; }
+  }
+  return parseFloat(tg.version || '0') >= parseFloat(minVersion);
+}
+
+function initTelegramMiniApp() {
+  const tg = getTelegramWebApp();
+  if (!tg) return;
+  try {
+    tg.ready();
+    tg.expand();
+  } catch {}
 }
 
 /* ==================================================================== *
@@ -1071,6 +1100,7 @@ function openDepositModal() {
         toast(`Enter an amount between ${S.wallet.depositMinStars} and ${S.wallet.depositMaxStars} Stars.`, 'err');
         return false;
       }
+
       try {
         const data = await apiFetch('/wallet/stars/invoice', {
           method: 'POST',
@@ -1079,21 +1109,67 @@ function openDepositModal() {
         const url = data.invoiceUrl;
         if (!url) { toast('Invoice link missing', 'err'); return false; }
 
-        if (window.Telegram?.WebApp?.openInvoice) {
-          window.Telegram.WebApp.openInvoice(url, (status) => {
-            if (status === 'paid') {
-              toast('Payment complete — your balance will update shortly.', 'ok');
-            } else if (status === 'failed') {
-              toast('Payment failed.', 'err');
-            } else if (status === 'cancelled') {
-              toast('Payment cancelled.', 'info');
-            }
-          });
-        } else {
-          window.open(url, '_blank', 'noopener');
-          toast('Complete the payment in Telegram, then return here.', 'info');
+        /* Try native Mini App openInvoice ONLY if we are truly inside Telegram
+           and the client supports Bot API 6.1+ (openInvoice was added in 6.1). */
+        const inTelegram = isInsideTelegramMiniApp();
+        const versionOk = isTelegramVersionAtLeast('6.1');
+        const tg = getTelegramWebApp();
+
+        if (inTelegram && versionOk && typeof tg?.openInvoice === 'function') {
+          try {
+            tg.openInvoice(url, (status) => {
+              if (status === 'paid') {
+                toast('Payment complete — your balance will update shortly.', 'ok');
+              } else if (status === 'failed') {
+                toast('Payment failed.', 'err');
+              } else if (status === 'cancelled') {
+                toast('Payment cancelled.', 'info');
+              }
+            });
+            return true;
+          } catch (err) {
+            console.warn('[openInvoice] falling back:', err);
+            /* Fall through to browser fallback below */
+          }
         }
-        return true;
+
+        /* Fallback: regular browser, older Telegram client, or WebAppMethodUnsupported.
+           Replace the modal contents with a direct clickable invoice link so popup blockers
+           don't swallow window.open() after an async fetch. */
+        const modalBody = $('modal-body');
+        const modalFields = $('modal-fields');
+        const confirmBtn = $('modal-confirm');
+
+        if (modalBody) {
+          modalBody.textContent = 'Invoice created. Open the link below in Telegram to complete the Stars payment.';
+        }
+        if (modalFields) {
+          modalFields.innerHTML = `
+            <div class="rounded-xl border border-accent/30 bg-accent/10 p-3 text-xs text-slate-300 space-y-3">
+              <div>Amount: <strong class="text-white">${fmtStars(amountStars)}</strong></div>
+              <a href="${esc(url)}" target="_blank" rel="noopener"
+                class="inline-flex items-center justify-center gap-1.5 w-full px-3 py-2.5 rounded-lg bg-accent text-white text-sm font-semibold hover:brightness-110">
+                Open Telegram Invoice →
+              </a>
+              <p class="text-slate-400">If you are in a regular browser, tap the button above on a device with Telegram installed. Your balance updates automatically after payment.</p>
+            </div>
+          `;
+        }
+        if (confirmBtn) {
+          confirmBtn.textContent = 'Refresh balance';
+          confirmBtn.onclick = async () => {
+            try {
+              const me = await apiFetch('/wallet/me');
+              if (typeof me.starBalance === 'number') {
+                S.wallet.starBalance = me.starBalance;
+                S.wallet.telegramLinked = !!me.telegramLinked;
+                updateBalanceUI();
+              }
+            } catch {}
+            hide('modal');
+          };
+        }
+        return false; /* keep modal open so the user can click the link */
       } catch (e) {
         toast(e.data?.message || e.message || 'Could not create invoice', 'err');
         return false;
@@ -1759,6 +1835,7 @@ function openModal({ title, body, fields, onConfirm }) {
   $('modal-fields').innerHTML = fields || '';
   const confirm = $('modal-confirm');
   const cancel = $('modal-cancel');
+  confirm.textContent = 'Confirm';
   confirm.onclick = async () => {
     try {
       const result = await onConfirm();
@@ -2277,6 +2354,8 @@ async function toggleSuspend(id, current) {
  *  BOOT
  * ==================================================================== */
 (async function boot() {
+  initTelegramMiniApp();
+
   if (location.pathname === '/admin' || location.pathname === '/admin.html') {
     showScreen('admin');
     const token = localStorage.getItem(ADMIN_KEY);
