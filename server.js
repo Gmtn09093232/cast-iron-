@@ -52,7 +52,7 @@ const config = {
   telegramBotUsername:        process.env.TELEGRAM_BOT_USERNAME || '',
   telegramWebhookSecret:      process.env.TELEGRAM_WEBHOOK_SECRET || '',
   telegramWebhookUrl:         process.env.TELEGRAM_WEBHOOK_URL || '',
-  telegramDropPendingUpdates: String(process.env.TELEGRAM_DROP_PENDING_UPDATES || 'false').toLowerCase() === 'true',,
+  telegramDropPendingUpdates: String(process.env.TELEGRAM_DROP_PENDING_UPDATES || 'false').toLowerCase() === 'true',
 
   /* Legacy proof limits (kept for old deposit records / reports) */
   maxProofBytes: num(process.env.MAX_PROOF_BYTES, 5 * 1024 * 1024),
