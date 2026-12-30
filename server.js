@@ -1380,8 +1380,9 @@ app.post('/wallet/stars/invoice', authMiddleware, async (req, res) => {
       title: 'Veil Stars',
       description: `Top up ${amountStars} Stars for Veil. All sales final.`,
       payload,
+      provider_token: '',          // ← REQUIRED for Telegram Stars (XTR)
       currency: 'XTR',
-      prices: [{ label: 'Stars', amount: amountStars }],
+      prices: [{ label: 'Veil Stars', amount: amountStars }],
     });
 
     res.json({ invoiceUrl, orderId, amountStars });
