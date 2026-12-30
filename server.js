@@ -48,9 +48,11 @@ const config = {
   withdrawMaxStars:      num(process.env.WITHDRAW_MAX_STARS, 100000),
 
   /* Telegram Stars */
-  telegramBotToken:      process.env.TELEGRAM_BOT_TOKEN || '',
-  telegramBotUsername:   process.env.TELEGRAM_BOT_USERNAME || '',
-  telegramWebhookSecret: process.env.TELEGRAM_WEBHOOK_SECRET || '',
+  telegramBotToken:           process.env.TELEGRAM_BOT_TOKEN || '',
+  telegramBotUsername:        process.env.TELEGRAM_BOT_USERNAME || '',
+  telegramWebhookSecret:      process.env.TELEGRAM_WEBHOOK_SECRET || '',
+  telegramWebhookUrl:         process.env.TELEGRAM_WEBHOOK_URL || '',
+  telegramDropPendingUpdates: String(process.env.TELEGRAM_DROP_PENDING_UPDATES || 'false').toLowerCase() === 'true',,
 
   /* Legacy proof limits (kept for old deposit records / reports) */
   maxProofBytes: num(process.env.MAX_PROOF_BYTES, 5 * 1024 * 1024),
@@ -966,6 +968,63 @@ async function tgCall(method, body) {
   const data = await res.json().catch(() => ({}));
   if (!data.ok) throw Object.assign(new Error(data.description || 'telegram_error'), { data });
   return data.result;
+}
+/* ==================================================================== *
+ *  AUTO-REGISTER TELEGRAM WEBHOOK ON STARTUP
+ * ==================================================================== */
+async function registerTelegramWebhook() {
+  if (!config.telegramBotToken) {
+    console.warn('[tg] TELEGRAM_BOT_TOKEN missing — skipping setWebhook');
+    return;
+  }
+  if (!config.telegramWebhookUrl) {
+    console.warn('[tg] TELEGRAM_WEBHOOK_URL missing — skipping setWebhook');
+    return;
+  }
+  if (!config.telegramWebhookUrl.startsWith('https://')) {
+    console.warn('[tg] TELEGRAM_WEBHOOK_URL must be HTTPS — skipping setWebhook');
+    return;
+  }
+  if (
+    config.telegramWebhookUrl.includes('your-domain.example') ||
+    config.telegramWebhookUrl.includes('localhost') ||
+    config.telegramWebhookUrl.includes('127.0.0.1')
+  ) {
+    console.warn('[tg] TELEGRAM_WEBHOOK_URL is a placeholder/local URL — skipping setWebhook');
+    return;
+  }
+
+  try {
+    const body = {
+      url: config.telegramWebhookUrl,
+      allowed_updates: ['message', 'pre_checkout_query'],
+    };
+
+    if (config.telegramWebhookSecret) {
+      body.secret_token = config.telegramWebhookSecret;
+    }
+    if (config.telegramDropPendingUpdates) {
+      body.drop_pending_updates = true;
+    }
+
+    const result = await tgCall('setWebhook', body);
+    console.log(`[tg] webhook registered: ${config.telegramWebhookUrl} → ${result}`);
+
+    /* Optional: verify what Telegram actually stored */
+    try {
+      const info = await tgCall('getWebhookInfo', {});
+      console.log('[tg] webhook info:', {
+        url: info.url,
+        pending: info.pending_update_count,
+        allowed_updates: info.allowed_updates,
+        last_error: info.last_error_message || null,
+      });
+    } catch (e) {
+      console.warn('[tg] getWebhookInfo failed:', e.message);
+    }
+  } catch (e) {
+    console.error('[tg] setWebhook failed:', e.message, e.data || '');
+  }
 }
 
 /* ==================================================================== *
@@ -2172,7 +2231,7 @@ setInterval(() => {
 /* ==================================================================== *
  *  START
  * ==================================================================== */
-httpServer.listen(config.port, () => {
+httpServer.listen(config.port, async () => {
   console.log(`[veil] listening on http://localhost:${config.port}`);
   console.log(`[veil] database: ${dbEnabled ? 'supabase' : 'in-memory (dev only)'}`);
   console.log(`[veil] FEMALE: text/image/file/audio FREE · MALE: text ${formatStars(config.messageCostStars)}, attachments ${formatStars(config.attachmentCostStars)}`);
@@ -2189,6 +2248,9 @@ httpServer.listen(config.port, () => {
   if (!config.telegramBotUsername) {
     console.warn('[veil] ⚠  TELEGRAM_BOT_USERNAME is missing — /auth/telegram/link will fail until set.');
   }
+
+  /* Auto-register Telegram webhook */
+  await registerTelegramWebhook();
 });
 
 process.on('SIGTERM', () => {
