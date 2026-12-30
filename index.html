@@ -30,6 +30,7 @@
     };
   </script>
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
 
   <style>
     html, body { height: 100%; }
@@ -208,6 +209,7 @@
       </div>
     </div>
     <div class="flex items-center gap-1.5">
+      <button id="btn-link-telegram" class="btn-ghost !px-3 !py-2 text-xs">🔗 Link Telegram</button>
       <button id="btn-settings" class="btn-ghost !px-3 !py-2 text-xs" title="Settings">⚙️ Settings</button>
       <button id="btn-logout" class="btn-ghost !px-3 !py-2 text-xs">Logout</button>
     </div>
@@ -241,12 +243,12 @@
       <div class="flex items-center justify-between gap-3">
         <div class="min-w-0">
           <div class="text-xs text-slate-400">Wallet balance</div>
-          <div class="text-2xl font-semibold mt-1" id="dash-balance">$0.00</div>
+          <div class="text-2xl font-semibold mt-1" id="dash-balance">0 ⭐</div>
           <div class="text-[11px] text-slate-500 mt-1">
-            Text: <span id="dash-cost-text">$0.10</span> · Attachments: <span id="dash-cost-attach">$0.10</span>
+            Text: <span id="dash-cost-text">1 ⭐</span> · Attachments: <span id="dash-cost-attach">1 ⭐</span>
           </div>
         </div>
-        <button id="btn-deposit" class="btn-primary !px-4 !py-2 text-sm flex-shrink-0">Deposit</button>
+        <button id="btn-deposit" class="btn-primary !px-4 !py-2 text-sm flex-shrink-0">Top up</button>
       </div>
     </div>
 
@@ -255,8 +257,11 @@
       <div class="flex items-start justify-between gap-3">
         <div>
           <div class="text-xs text-slate-400">Earnings from male messages</div>
-          <div class="text-2xl font-semibold mt-1 text-pink-300" id="dash-earned-total">$0.00</div>
-          
+          <div class="text-2xl font-semibold mt-1 text-pink-300" id="dash-earned-total">0 ⭐</div>
+          <div class="text-[11px] text-slate-500 mt-1">
+            You earn <span id="dash-share-pct" class="text-pink-300 font-medium">50%</span>
+            of every text, image, file &amp; voice a male sends you.
+          </div>
         </div>
         <button id="btn-withdraw" class="btn-primary !px-4 !py-2 text-sm flex-shrink-0">Withdraw</button>
       </div>
@@ -269,6 +274,18 @@
       <p class="text-sm text-slate-400 mb-4">Start an anonymous chat with an opposite-gender stranger.</p>
       <button id="btn-find" class="btn-primary w-full py-3 text-base" disabled>FIND</button>
       <p class="text-[11px] text-slate-500 mt-3">Matching is enforced by the server based on your registered gender. You will never be matched with the same gender.</p>
+    </div>
+
+    <div class="card p-6">
+      <h3 class="text-sm font-semibold text-slate-200 mb-2">What the server records</h3>
+      <ul class="text-xs text-slate-400 space-y-1 leading-relaxed">
+        <li>• Your username, hashed password, gender, avatar and anonymous display name.</li>
+        <li>• Reports you submit (reporter, reported, reason, and any message excerpts you selected).</li>
+        <li>• Block events (blocker and blocked IDs).</li>
+        <li>• Wallet balance (Stars), Telegram Stars payments, withdrawals, and a ledger of every debit/credit.</li>
+        <li>• Technical metadata: connection times, IP addresses (for abuse prevention), and error logs.</li>
+        <li>• Messages (including attachments you send) exist only in memory and are deleted automatically after the retention period.</li>
+      </ul>
     </div>
   </main>
 </section>
@@ -299,7 +316,7 @@
       <div id="peer-status" class="text-xs text-slate-400 truncate">Online</div>
     </div>
     <div class="flex items-center gap-1">
-      <button id="chat-balance" class="text-xs px-2 py-1 rounded-lg border tabular-nums transition bg-white/5 border-white/10 text-slate-300 hover:bg-white/10" title="Wallet balance — click to deposit">$0.00</button>
+      <button id="chat-balance" class="text-xs px-2 py-1 rounded-lg border tabular-nums transition bg-white/5 border-white/10 text-slate-300 hover:bg-white/10" title="Wallet balance — click to top up">0 ⭐</button>
       <button id="btn-search" class="btn-ghost !px-2.5 !py-2 text-xs" title="Search (Ctrl+F)">🔍</button>
       <button id="btn-next" class="btn-ghost !px-2.5 !py-2 text-xs">Next</button>
       <button id="btn-report" class="btn-ghost !px-2.5 !py-2 text-xs">Report</button>
@@ -387,7 +404,7 @@
       <button id="admin-refresh" class="btn-ghost text-sm">Refresh</button>
     </div>
     <div id="admin-stats" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
-    <div><h2 class="text-lg font-semibold mb-3">Deposits</h2><div id="admin-deposits" class="card overflow-hidden"></div></div>
+    <div><h2 class="text-lg font-semibold mb-3">Stars payments</h2><div id="admin-star-payments" class="card overflow-hidden"></div></div>
     <div><h2 class="text-lg font-semibold mb-3">Withdrawals</h2><div id="admin-withdrawals" class="card overflow-hidden"></div></div>
     <div><h2 class="text-lg font-semibold mb-3">Reports</h2><div id="admin-reports" class="card overflow-hidden"></div></div>
     <div><h2 class="text-lg font-semibold mb-3">Users</h2><div id="admin-users" class="card overflow-hidden"></div></div>
@@ -422,21 +439,21 @@
     <h3 class="text-lg font-semibold mb-1">Withdraw funds</h3>
     <p class="text-xs text-slate-400 mb-4" id="withdraw-range-hint">—</p>
 
-    <label class="block text-xs text-slate-400 mb-1">Amount</label>
+    <label class="block text-xs text-slate-400 mb-1">Amount (Stars)</label>
     <div class="relative mb-3">
-      <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">ETB</span>
-      <input id="withdraw-amount" type="number" step="0.01" min="0"
+      <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">⭐</span>
+      <input id="withdraw-amount" type="number" step="1" min="0"
         class="w-full bg-ink-800 border border-white/10 rounded-xl pl-7 pr-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30" />
     </div>
 
-    <label class="block text-xs text-slate-400 mb-1">Method</label>
+    <label class="block text-xs text-slate-400 mb-1">Payout method</label>
     <select id="withdraw-method"
       class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent mb-3">
-      <option value="telegram">Tele Birr</option>
-         </select>
+      <option value="telebirr">Telebirr</option>
+    </select>
 
-    <label class="block text-xs text-slate-400 mb-1">Payout account</label>
-    <input id="withdraw-account" type="text" placeholder="e.g account number"
+    <label class="block text-xs text-slate-400 mb-1">Telebirr account</label>
+    <input id="withdraw-account" type="text" placeholder="Telebirr number (e.g. 09xxxxxxxx)"
       class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30 mb-4" />
 
     <p id="withdraw-error" class="hidden text-xs text-red-400 mb-3"></p>
@@ -466,14 +483,9 @@ const QUICK_REACTIONS = ['👍','❤️','😂','😮','😢','🎉'];
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const MAX_FILE_BYTES  = 5 * 1024 * 1024;
 const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
-const MAX_PROOF_BYTES = 5 * 1024 * 1024;
 const MAX_VOICE_SECONDS = 180;
 const IMAGE_MAX_DIM   = 1600;
 const IMAGE_QUALITY   = 0.85;
-
-const DEPOSIT_METHOD = 'telebirr';
-const DEPOSIT_METHOD_LABEL = 'Telebirr';
-const DEPOSIT_NUMBER = '0906151003';
 
 /* ==================================================================== *
  *  STATE
@@ -495,18 +507,20 @@ const S = {
   settings: loadSettings(),
   notifiedIds: new Set(),
   wallet: {
-    balanceCents: 0,
-    messageCostCents: 10,
-    attachmentCostCents: 10,
-    depositMinCents: 100,
-    depositMaxCents: 10000,
+    starBalance: 0,
+    messageCostStars: 1,
+    attachmentCostStars: 1,
+    depositMinStars: 10,
+    depositMaxStars: 10000,
     canWithdraw: false,
     gender: null,
     femaleMessageSharePct: 50,
-    withdrawMinCents: 100,
-    withdrawMaxCents: 100000,
+    withdrawMinStars: 1000,
+    withdrawMaxStars: 100000,
+    telegramLinked: false,
   },
   withdrawals: [],
+  telegramLink: null,
 };
 const typingTimers = {};
 
@@ -559,6 +573,10 @@ function fmtDuration(sec) {
   const s = sec % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
 }
+function fmtStars(n) {
+  const v = Math.trunc(Number(n) || 0);
+  return `${v} ⭐`;
+}
 function fmtCents(c) {
   const n = Number(c) || 0;
   const sign = n < 0 ? '-' : '';
@@ -603,23 +621,23 @@ async function apiFetch(path, opts = {}) {
 }
 
 /* ==================================================================== *
- *  WALLET HELPERS  (FEMALE = all FREE · MALE = pay per message)
+ *  WALLET HELPERS  (FEMALE = all FREE · MALE = pay per message, Stars)
  * ==================================================================== */
 function isFemaleUser() {
   return (S.user?.gender || S.wallet.gender) === 'female';
 }
 
-function requiredCostCents(type) {
-  if (isFemaleUser()) return 0;                      // female: text + attachments FREE
-  return type === 'text' ? S.wallet.messageCostCents : S.wallet.attachmentCostCents;
+function requiredCostStars(type) {
+  if (isFemaleUser()) return 0;
+  return type === 'text' ? S.wallet.messageCostStars : S.wallet.attachmentCostStars;
 }
 
 function checkBalanceForSend(type) {
-  const cost = requiredCostCents(type);
+  const cost = requiredCostStars(type);
   if (cost <= 0) return true;
-  if (S.wallet.balanceCents < cost) {
+  if (S.wallet.starBalance < cost) {
     toast(
-      `Insufficient balance (need ${fmtCents(cost)}). Deposit to send ${type === 'text' ? 'messages' : 'attachments'}.`,
+      `Insufficient balance (need ${fmtStars(cost)}). Top up to send ${type === 'text' ? 'messages' : 'attachments'}.`,
       'err'
     );
     openDepositModal();
@@ -768,20 +786,20 @@ function render() {
 function updateBalanceUI() {
   const balEl = $('dash-balance');
   if (balEl) {
-    balEl.textContent = fmtCents(S.wallet.balanceCents);
+    balEl.textContent = fmtStars(S.wallet.starBalance);
     balEl.className = 'text-2xl font-semibold mt-1 ' +
-      (S.wallet.balanceCents <= 0 ? 'text-red-300' : 'text-emerald-300');
+      (S.wallet.starBalance <= 0 ? 'text-red-300' : 'text-emerald-300');
   }
   const chatBal = $('chat-balance');
   if (chatBal) {
-    chatBal.textContent = fmtCents(S.wallet.balanceCents);
+    chatBal.textContent = fmtStars(S.wallet.starBalance);
     chatBal.className = 'text-xs px-2 py-1 rounded-lg border tabular-nums transition ' +
-      (S.wallet.balanceCents <= 0
+      (S.wallet.starBalance <= 0
         ? 'bg-red-500/15 border-red-400/30 text-red-200'
         : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10');
   }
   const earnedEl = $('dash-earned-total');
-  if (earnedEl) earnedEl.textContent = fmtCents(S.wallet.balanceCents);
+  if (earnedEl) earnedEl.textContent = fmtStars(S.wallet.starBalance);
 
   refreshGenderUI();
 }
@@ -800,12 +818,12 @@ function refreshGenderUI() {
   /* Dashboard cost line */
   const costTextEl = $('dash-cost-text');
   if (costTextEl) {
-    costTextEl.textContent = female ? 'FREE' : fmtCents(S.wallet.messageCostCents);
+    costTextEl.textContent = female ? 'FREE' : fmtStars(S.wallet.messageCostStars);
     costTextEl.className = female ? 'text-emerald-300 font-medium' : '';
   }
   const costAttachEl = $('dash-cost-attach');
   if (costAttachEl) {
-    costAttachEl.textContent = female ? 'FREE' : fmtCents(S.wallet.attachmentCostCents);
+    costAttachEl.textContent = female ? 'FREE' : fmtStars(S.wallet.attachmentCostStars);
     costAttachEl.className = female ? 'text-emerald-300 font-medium' : '';
   }
 
@@ -814,8 +832,8 @@ function refreshGenderUI() {
   if (badge) badge.classList.toggle('hidden', !female);
 
   /* MALE with insufficient balance cannot send text or attachments */
-  const maleCantText   = !female && S.wallet.balanceCents < S.wallet.messageCostCents;
-  const maleCantAttach = !female && S.wallet.balanceCents < S.wallet.attachmentCostCents;
+  const maleCantText   = !female && S.wallet.starBalance < S.wallet.messageCostStars;
+  const maleCantAttach = !female && S.wallet.starBalance < S.wallet.attachmentCostStars;
 
   const sendBtn = $('btn-send');
   if (sendBtn) sendBtn.disabled = maleCantText;
@@ -829,17 +847,22 @@ function refreshGenderUI() {
   if (inputEl) {
     inputEl.disabled = maleCantText;
     inputEl.placeholder = maleCantText
-      ? 'No balance — deposit to send messages…'
+      ? 'No balance — top up to send messages…'
       : 'Type a message…';
-        /* ✦ Female accounts: hide Deposit button and fix balance-button hint */
+  }
+
+  /* Female accounts: hide Deposit button + fix balance-button hint */
   const depositBtn = $('btn-deposit');
   if (depositBtn) depositBtn.classList.toggle('hidden', female);
 
   const chatBalBtn = $('chat-balance');
   if (chatBalBtn) {
-    chatBalBtn.title = female ? 'Wallet balance' : 'Wallet balance — click to deposit';
+    chatBalBtn.title = female ? 'Wallet balance' : 'Wallet balance — click to top up';
   }
-  }
+
+  /* Show "Link Telegram" button when not yet linked */
+  const linkBtn = $('btn-link-telegram');
+  if (linkBtn) linkBtn.classList.toggle('hidden', S.wallet.telegramLinked);
 }
 
 function renderDashboard() {
@@ -920,7 +943,8 @@ function onAuthSuccess(data) {
 
   S.wallet.canWithdraw = !!data.user.canWithdraw;
   S.wallet.gender = data.user.gender;
-  S.wallet.balanceCents = data.user.balanceCents || 0;
+  S.wallet.starBalance = data.user.starBalance || 0;
+  S.wallet.telegramLinked = !!data.user.telegramLinked;
 
   connectSocket();
   S.status = 'idle';
@@ -1011,77 +1035,104 @@ $('btn-settings').addEventListener('click', () => {
 });
 
 /* ==================================================================== *
- *  WALLET — deposit + withdraw (female-only)
+ *  WALLET — Stars top-up (Telegram invoice) + Telegram linking
  * ==================================================================== */
 $('btn-deposit').addEventListener('click', openDepositModal);
 $('chat-balance').addEventListener('click', openDepositModal);
+$('btn-link-telegram')?.addEventListener('click', openTelegramLinkModal);
 
 function openDepositModal() {
-  /* ✦ Female accounts never deposit — messages are free and they only earn */
   if (isFemaleUser()) {
-    toast('Deposits are not available for female accounts — your messages are free.', 'info');
+    toast('Top-ups are not available for female accounts — your messages are free.', 'info');
+    return;
+  }
+  if (!S.wallet.telegramLinked) {
+    openTelegramLinkModal();
     return;
   }
 
   openModal({
-    title: 'Deposit funds',
-    body: `Send payment via ${DEPOSIT_METHOD_LABEL}, then attach the payment screenshot for admin review. Amount between ${fmtCents(S.wallet.depositMinCents)} and ${fmtCents(S.wallet.depositMaxCents)}.`,
+    title: 'Top up with Telegram Stars',
+    body: `Choose an amount between ${S.wallet.depositMinStars} and ${S.wallet.depositMaxStars} Stars. You will be taken to Telegram to complete the payment.`,
     fields: `
-      <div class="rounded-xl border border-accent/30 bg-accent/10 p-3 mb-3 text-xs text-slate-300 leading-relaxed">
-        <div class="font-semibold text-accent-soft mb-1">${esc(DEPOSIT_METHOD_LABEL)} payment details</div>
-        <div>Send to: <span class="font-mono text-white text-sm select-all">${esc(DEPOSIT_NUMBER)}</span></div>
-        <div class="text-slate-400 mt-1">Method: <span class="text-slate-200">${esc(DEPOSIT_METHOD_LABEL)}</span></div>
-        <div class="text-slate-400 mt-1">After sending, enter the amount below and attach a screenshot.</div>
-      </div>
-      <label class="block text-xs text-slate-400 mb-1">Amount</label>
+      <label class="block text-xs text-slate-400 mb-1">Amount (Stars)</label>
       <div class="relative mb-3">
-        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">$</span>
-        <input id="m-amount" type="number" step="0.01" min="0"
+        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">⭐</span>
+        <input id="m-amount" type="number" step="1" min="${S.wallet.depositMinStars}" max="${S.wallet.depositMaxStars}"
           class="w-full bg-ink-800 border border-white/10 rounded-xl pl-7 pr-3 py-2.5 text-sm outline-none focus:border-accent" />
       </div>
-      <label class="block text-xs text-slate-400 mb-1">Method</label>
-      <input id="m-method" type="text" value="${esc(DEPOSIT_METHOD_LABEL)}" readonly
-        class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none opacity-80 cursor-not-allowed mb-3" />
-      <label class="block text-xs text-slate-400 mb-1">Proof screenshot (optional)</label>
-      <input id="m-proof" type="file" accept="image/*"
-        class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-xs outline-none focus:border-accent" />
-      <p class="text-[11px] text-slate-500 mt-1">Max ${fmtBytes(MAX_PROOF_BYTES)}. JPEG / PNG / WebP / GIF / BMP.</p>
+      <p class="text-[11px] text-slate-500">Stars are Telegram's in-app currency. Your balance is credited automatically after payment — no admin review.</p>
     `,
     onConfirm: async () => {
-      const amountCents = Math.round(Number($('m-amount').value) * 100);
-      const method = DEPOSIT_METHOD;
-      const proofFile = $('m-proof').files?.[0];
-
-      if (!Number.isInteger(amountCents) || amountCents <= 0) {
-        toast('Enter a valid amount', 'err'); return false;
+      const amountStars = Math.trunc(Number($('m-amount').value));
+      if (!Number.isInteger(amountStars) ||
+          amountStars < S.wallet.depositMinStars ||
+          amountStars > S.wallet.depositMaxStars) {
+        toast(`Enter an amount between ${S.wallet.depositMinStars} and ${S.wallet.depositMaxStars} Stars.`, 'err');
+        return false;
       }
-
-      let proofDataUrl = null;
-      if (proofFile) {
-        if (proofFile.size > MAX_PROOF_BYTES) { toast('Proof too large', 'err'); return false; }
-        proofDataUrl = await fileToDataUrl(proofFile);
-      }
-
       try {
-        const data = await apiFetch('/wallet/deposit', {
+        const data = await apiFetch('/wallet/stars/invoice', {
           method: 'POST',
-          body: JSON.stringify({ amountCents, method, proofDataUrl }),
+          body: JSON.stringify({ amountStars }),
         });
-        if (data.deposit?.status === 'approved') {
-          toast('Deposit approved and credited', 'ok');
+        const url = data.invoiceUrl;
+        if (!url) { toast('Invoice link missing', 'err'); return false; }
+
+        if (window.Telegram?.WebApp?.openInvoice) {
+          window.Telegram.WebApp.openInvoice(url, (status) => {
+            if (status === 'paid') {
+              toast('Payment complete — your balance will update shortly.', 'ok');
+            } else if (status === 'failed') {
+              toast('Payment failed.', 'err');
+            } else if (status === 'cancelled') {
+              toast('Payment cancelled.', 'info');
+            }
+          });
         } else {
-          toast('Deposit submitted — awaiting admin approval', 'info');
+          window.open(url, '_blank', 'noopener');
+          toast('Complete the payment in Telegram, then return here.', 'info');
         }
         return true;
       } catch (e) {
-        toast(e.data?.message || e.message || 'Deposit failed', 'err');
+        toast(e.data?.message || e.message || 'Could not create invoice', 'err');
         return false;
       }
     },
   });
 }
-  
-/* ✦ Withdrawal flow (female-only) */
+
+async function openTelegramLinkModal() {
+  try {
+    const data = await apiFetch('/auth/telegram/link', { method: 'POST' });
+    openModal({
+      title: 'Link Telegram account',
+      body: 'To top up with Stars, link your Telegram account first. Open the link below in Telegram and press Start.',
+      fields: `
+        <div class="rounded-xl border border-accent/30 bg-accent/10 p-3 text-xs text-slate-300 space-y-2">
+          <div><span class="text-slate-400">Link code:</span> <span class="font-mono text-white text-sm select-all">${esc(data.code)}</span></div>
+          <a href="${esc(data.botUrl)}" target="_blank" rel="noopener"
+            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-accent text-white text-xs font-medium hover:brightness-110">Open Telegram Bot →</a>
+          <p class="text-slate-400">Code expires in 15 minutes. After pressing Start in Telegram, come back and tap "Check status".</p>
+        </div>
+      `,
+      onConfirm: async () => {
+        try {
+          const me = await apiFetch('/wallet/me');
+          S.wallet.telegramLinked = !!me.telegramLinked;
+          refreshGenderUI();
+          if (S.wallet.telegramLinked) toast('Telegram linked — you can now top up.', 'ok');
+          else toast('Still not linked. Open the link in Telegram first.', 'info');
+        } catch {}
+        return true;
+      },
+    });
+  } catch (e) {
+    toast(e.data?.message || e.message || 'Could not generate link', 'err');
+  }
+}
+
+/* ✦ Withdrawal flow (female-only, Stars) */
 function openWithdrawModal() {
   if (!S.wallet.canWithdraw) {
     toast('Withdrawals are for female accounts only.', 'err');
@@ -1090,7 +1141,7 @@ function openWithdrawModal() {
   const hint = $('withdraw-range-hint');
   if (hint) {
     hint.textContent =
-      `Between ${fmtCents(S.wallet.withdrawMinCents)} and ${fmtCents(S.wallet.withdrawMaxCents)} · current balance ${fmtCents(S.wallet.balanceCents)}`;
+      `Between ${S.wallet.withdrawMinStars} and ${S.wallet.withdrawMaxStars} Stars · current balance ${fmtStars(S.wallet.starBalance)}`;
   }
   $('withdraw-amount').value = '';
   $('withdraw-account').value = '';
@@ -1103,22 +1154,22 @@ async function submitWithdraw() {
   const errEl = $('withdraw-error');
   errEl.classList.add('hidden');
 
-  const amountCents = Math.round(Number($('withdraw-amount').value) * 100);
-  const method = $('withdraw-method').value || 'telegram';
+  const amountStars = Math.trunc(Number($('withdraw-amount').value));
+  const method = $('withdraw-method').value || 'telebirr';
   const account = $('withdraw-account').value.trim();
 
-  if (!Number.isInteger(amountCents) || amountCents <= 0) {
+  if (!Number.isInteger(amountStars) || amountStars <= 0) {
     errEl.textContent = 'Enter a valid amount.'; errEl.classList.remove('hidden'); return;
   }
-  if (amountCents < S.wallet.withdrawMinCents || amountCents > S.wallet.withdrawMaxCents) {
-    errEl.textContent = `Amount must be between ${fmtCents(S.wallet.withdrawMinCents)} and ${fmtCents(S.wallet.withdrawMaxCents)}.`;
+  if (amountStars < S.wallet.withdrawMinStars || amountStars > S.wallet.withdrawMaxStars) {
+    errEl.textContent = `Amount must be between ${S.wallet.withdrawMinStars} and ${S.wallet.withdrawMaxStars} Stars.`;
     errEl.classList.remove('hidden'); return;
   }
-  if (amountCents > S.wallet.balanceCents) {
+  if (amountStars > S.wallet.starBalance) {
     errEl.textContent = 'Insufficient balance.'; errEl.classList.remove('hidden'); return;
   }
   if (!account) {
-    errEl.textContent = 'Payout account is required.'; errEl.classList.remove('hidden'); return;
+    errEl.textContent = 'Telebirr account is required.'; errEl.classList.remove('hidden'); return;
   }
 
   const btn = $('withdraw-submit');
@@ -1126,12 +1177,12 @@ async function submitWithdraw() {
   try {
     const data = await apiFetch('/wallet/withdraw', {
       method: 'POST',
-      body: JSON.stringify({ amountCents, method, account }),
+      body: JSON.stringify({ amountStars, method, account }),
     });
-    S.wallet.balanceCents = data.balanceCents;
+    S.wallet.starBalance = data.starBalance;
     updateBalanceUI();
     hide('withdraw-modal');
-    toast(`Withdrawal requested: ${fmtCents(amountCents)}`, 'ok');
+    toast(`Withdrawal requested: ${fmtStars(amountStars)}`, 'ok');
   } catch (e) {
     errEl.textContent = e.data?.message || e.message || 'Request failed';
     errEl.classList.remove('hidden');
@@ -1751,16 +1802,17 @@ function connectSocket() {
     S.user.avatarColor = payload.avatarColor;
     S.user.avatarEmoji = payload.avatarEmoji;
 
-    S.wallet.balanceCents = payload.balanceCents || 0;
-    S.wallet.messageCostCents = payload.messageCostCents ?? S.wallet.messageCostCents;
-    S.wallet.attachmentCostCents = payload.attachmentCostCents ?? S.wallet.attachmentCostCents;
-    S.wallet.depositMinCents = payload.depositMinCents ?? S.wallet.depositMinCents;
-    S.wallet.depositMaxCents = payload.depositMaxCents ?? S.wallet.depositMaxCents;
+    S.wallet.starBalance = payload.starBalance || 0;
+    S.wallet.messageCostStars = payload.messageCostStars ?? S.wallet.messageCostStars;
+    S.wallet.attachmentCostStars = payload.attachmentCostStars ?? S.wallet.attachmentCostStars;
+    S.wallet.depositMinStars = payload.depositMinStars ?? S.wallet.depositMinStars;
+    S.wallet.depositMaxStars = payload.depositMaxStars ?? S.wallet.depositMaxStars;
     S.wallet.canWithdraw = !!payload.canWithdraw;
     S.wallet.gender = payload.gender;
     S.wallet.femaleMessageSharePct = payload.femaleMessageSharePct ?? 50;
-    S.wallet.withdrawMinCents = payload.withdrawMinCents ?? 100;
-    S.wallet.withdrawMaxCents = payload.withdrawMaxCents ?? 100000;
+    S.wallet.withdrawMinStars = payload.withdrawMinStars ?? 1000;
+    S.wallet.withdrawMaxStars = payload.withdrawMaxStars ?? 100000;
+    S.wallet.telegramLinked = !!payload.telegramLinked;
 
     updateBalanceUI();
     renderDashboard();
@@ -1902,45 +1954,44 @@ function connectSocket() {
   socket.on('user:blocked', (p) => toast(`Blocked ${p.name}`, 'ok'));
   socket.on('report:submitted', () => toast('Report submitted', 'ok'));
 
-  /* ✦ Wallet updates (charging, deposits, earnings, withdrawals) */
+  /* ✦ Wallet updates (Stars) */
   socket.on('wallet:update', (data) => {
-    if (typeof data?.balanceCents === 'number') {
-      S.wallet.balanceCents = data.balanceCents;
+    if (typeof data?.starBalance === 'number') {
+      S.wallet.starBalance = data.starBalance;
       updateBalanceUI();
     }
     switch (data?.reason) {
       case 'female_earning':
-        if (data.deltaCents > 0) toast(`+${fmtCents(data.deltaCents)} earned 💰`, 'ok');
+        if (data.deltaStars > 0) toast(`+${fmtStars(data.deltaStars)} earned 💰`, 'ok');
         break;
       case 'withdrawal':
-        toast(`Withdrawal requested: ${fmtCents(Math.abs(data.deltaCents))}`, 'info');
+        toast(`Withdrawal requested: ${fmtStars(Math.abs(data.deltaStars))}`, 'info');
         break;
       case 'withdrawal_refund':
-        toast(`Withdrawal rejected — refunded ${fmtCents(data.deltaCents)}`, 'ok');
+        toast(`Withdrawal rejected — refunded ${fmtStars(data.deltaStars)}`, 'ok');
         break;
       case 'deposit':
-        toast(`Deposit credited: +${fmtCents(data.deltaCents)}`, 'ok');
+        toast(`Top-up received: +${fmtStars(data.deltaStars)}`, 'ok');
         break;
       case 'admin_credit':
-        toast(`Admin credit: +${fmtCents(data.deltaCents)}`, 'ok');
+        toast(`Admin credit: +${fmtStars(data.deltaStars)}`, 'ok');
         break;
     }
   });
 
-  /* ✦ Admin approves a withdrawal */
   socket.on('withdrawal:update', (data) => {
     if (data?.status === 'approved') {
-      toast(`Withdrawal approved: ${fmtCents(data.amountCents)} ✅`, 'ok');
+      toast(`Withdrawal approved: ${fmtStars(data.amountStars)} ✅`, 'ok');
     }
   });
 
   socket.on('app:error', (err) => {
     if (err.code === 'insufficient_balance') {
-      if (typeof err.balanceCents === 'number') {
-        S.wallet.balanceCents = err.balanceCents;
+      if (typeof err.balanceStars === 'number') {
+        S.wallet.starBalance = err.balanceStars;
         updateBalanceUI();
       }
-      toast(err.message || 'No balance — please deposit.', 'err');
+      toast(err.message || 'No balance — please top up.', 'err');
       return;
     }
     toast(err.message || err.code || 'Error', 'err');
@@ -1979,7 +2030,7 @@ async function refreshAdmin() {
     const statsRes = await fetch(`${API_URL}/admin/stats`, { headers: { Authorization: `Bearer ${token}` } });
     const stats = await statsRes.json();
     renderAdminStats(stats);
-    await loadAdminDeposits();
+    await loadAdminStarPayments();
     await loadAdminWithdrawals();
     await loadAdminReports();
     await loadAdminUsers();
@@ -1998,8 +2049,8 @@ function renderAdminStats(stats) {
     ['Online', (stats.live?.onlineMale ?? 0) + (stats.live?.onlineFemale ?? 0)],
     ['Active chats', stats.live?.activeChats ?? 0],
     ['Messages in memory', stats.live?.messagesInMemory ?? 0],
-    ['Pending deposits', stats.wallet?.pendingDeposits ?? 0],
     ['Pending withdrawals', stats.wallet?.pendingWithdrawals ?? 0],
+    ['Total Stars', stats.wallet?.totalStarBalance ?? 0],
   ];
   host.innerHTML = cards.map(([label, value]) => `
     <div class="card p-4">
@@ -2009,13 +2060,28 @@ function renderAdminStats(stats) {
   `).join('');
 }
 
-async function loadAdminDeposits() {
+async function loadAdminStarPayments() {
   const token = localStorage.getItem(ADMIN_KEY);
-  const res = await fetch(`${API_URL}/admin/deposits`, { headers: { Authorization: `Bearer ${token}` } });
-  const data = await res.json();
-  const host = $('admin-deposits');
-  const rows = data.deposits || [];
-  if (!rows.length) { host.innerHTML = '<div class="p-4 text-sm text-slate-400">No deposits.</div>'; return; }
+  try {
+    const res = await fetch(`${API_URL}/admin/star-payments`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'failed');
+    renderAdminStarPayments(data.payments || []);
+  } catch (e) {
+    $('admin-star-payments').innerHTML =
+      `<div class="p-4 text-sm text-red-300">Failed to load Star payments: ${esc(e.message)}</div>`;
+  }
+}
+
+function renderAdminStarPayments(rows) {
+  const host = $('admin-star-payments');
+  if (!host) return;
+  if (!rows.length) {
+    host.innerHTML = '<div class="p-4 text-sm text-slate-400">No Star payments yet.</div>';
+    return;
+  }
   host.innerHTML = `
     <div class="overflow-x-auto">
       <table class="w-full text-sm">
@@ -2023,53 +2089,22 @@ async function loadAdminDeposits() {
           <tr>
             <th class="text-left px-3 py-2">User</th>
             <th class="text-left px-3 py-2">Amount</th>
-            <th class="text-left px-3 py-2">Method</th>
-            <th class="text-left px-3 py-2">Proof</th>
-            <th class="text-left px-3 py-2">Status</th>
-            <th class="text-left px-3 py-2">Actions</th>
+            <th class="text-left px-3 py-2">Charge ID</th>
+            <th class="text-left px-3 py-2">When</th>
           </tr>
         </thead>
         <tbody>
-          ${rows.map((d) => `
+          ${rows.map((p) => `
             <tr class="border-t border-white/5">
-              <td class="px-3 py-2 text-xs">${esc((d.user_id || '').slice(0, 8))}…</td>
-              <td class="px-3 py-2 font-medium">${fmtCents(d.amount_cents)}</td>
-              <td class="px-3 py-2 text-xs">${esc(d.method || '—')}</td>
-              <td class="px-3 py-2 text-xs">
-                ${d.proof_url ? `<img src="${esc(d.proof_url)}" class="w-12 h-12 object-cover rounded cursor-pointer"
-                  onclick="document.getElementById('lightbox-img').src=this.src;document.getElementById('lightbox').classList.remove('hidden')" />` : '—'}
-              </td>
-              <td class="px-3 py-2 text-xs ${d.status === 'pending' ? 'text-amber-300' : d.status === 'approved' ? 'text-emerald-300' : 'text-red-300'}">${esc(d.status)}</td>
-              <td class="px-3 py-2">
-                ${d.status === 'pending' ? `
-                  <button class="btn-ghost !px-2 !py-1 text-xs" onclick="approveDeposit('${d.id}')">Approve</button>
-                  <button class="btn-danger !px-2 !py-1 text-xs" onclick="rejectDeposit('${d.id}')">Reject</button>
-                ` : '<span class="text-xs text-slate-500">—</span>'}
-              </td>
+              <td class="px-3 py-2 text-xs">${esc((p.user_id || '').slice(0, 8))}…</td>
+              <td class="px-3 py-2 font-medium">${fmtStars(p.amount || 0)}</td>
+              <td class="px-3 py-2 text-xs font-mono">${esc((p.charge_id || '').slice(0, 16))}…</td>
+              <td class="px-3 py-2 text-xs">${esc(new Date(p.created_at).toLocaleString())}</td>
             </tr>
           `).join('')}
         </tbody>
       </table>
     </div>`;
-}
-
-async function approveDeposit(id) {
-  const token = localStorage.getItem(ADMIN_KEY);
-  const res = await fetch(`${API_URL}/admin/deposits/${id}/approve`, {
-    method: 'POST', headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) { toast('Approve failed', 'err'); return; }
-  toast('Deposit approved', 'ok');
-  loadAdminDeposits();
-}
-async function rejectDeposit(id) {
-  const token = localStorage.getItem(ADMIN_KEY);
-  const res = await fetch(`${API_URL}/admin/deposits/${id}/reject`, {
-    method: 'POST', headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) { toast('Reject failed', 'err'); return; }
-  toast('Deposit rejected', 'ok');
-  loadAdminDeposits();
 }
 
 async function loadAdminWithdrawals() {
@@ -2111,7 +2146,7 @@ function renderAdminWithdrawals(rows) {
           ${rows.map((w) => `
             <tr class="border-t border-white/5">
               <td class="px-3 py-2 text-xs">${esc((w.user_id || '').slice(0, 8))}…</td>
-              <td class="px-3 py-2 font-medium">${fmtCents(w.amount_cents)}</td>
+              <td class="px-3 py-2 font-medium">${fmtStars(w.amount_stars || 0)}</td>
               <td class="px-3 py-2 text-xs">${esc(w.method || '—')}</td>
               <td class="px-3 py-2 text-xs">${esc(w.account || '—')}</td>
               <td class="px-3 py-2 text-xs ${w.status === 'pending' ? 'text-amber-300' : w.status === 'approved' ? 'text-emerald-300' : 'text-red-300'}">${esc(w.status)}</td>
@@ -2217,7 +2252,7 @@ async function loadAdminUsers() {
             <tr class="border-t border-white/5">
               <td class="px-3 py-2 text-xs">${esc(u.username || '')}</td>
               <td class="px-3 py-2 text-xs">${esc(u.gender || '')}</td>
-              <td class="px-3 py-2 text-xs">${fmtCents(u.balance_cents || 0)}</td>
+              <td class="px-3 py-2 text-xs">${fmtStars(u.star_balance || 0)}</td>
               <td class="px-3 py-2 text-xs">${u.is_suspended ? 'Suspended' : 'Active'}</td>
               <td class="px-3 py-2 text-xs">
                 <button class="btn-ghost !px-2 !py-1 text-xs" onclick="toggleSuspend('${u.id}', ${!!u.is_suspended})">${u.is_suspended ? 'Unsuspend' : 'Suspend'}</button>
@@ -2263,7 +2298,8 @@ async function toggleSuspend(id, current) {
       S.user = data.user;
       S.wallet.canWithdraw = !!data.user.canWithdraw;
       S.wallet.gender = data.user.gender;
-      S.wallet.balanceCents = data.user.balanceCents || 0;
+      S.wallet.starBalance = data.user.starBalance || 0;
+      S.wallet.telegramLinked = !!data.user.telegramLinked;
       connectSocket();
       render();
       return;
