@@ -1,62 +1,3 @@
-/**
- * Anonymous Male & Female Chat — complete backend (single file)
- * Node.js + Express + Socket.IO + Supabase (with in-memory fallback for local dev)
- *
- * ── WALLET RULES ───────────────────────────────────────────────────────────
- *   • FEMALE: text, image, file, audio are ALL FREE (cost 0).
- *   • FEMALE earns FEMALE_MESSAGE_SHARE_PCT % (default 50%) of EVERY male
- *     message charge (text / image / file / audio).
- *   • MALE: text deducts MESSAGE_COST_CENTS; attachments deduct
- *     ATTACHMENT_COST_CENTS. Insufficient balance => cannot send anything.
- *   • WITHDRAWALS are FEMALE-ONLY. Request debits immediately; admin approves
- *     (payout) or rejects (auto-refund).
- *
- * ── REQUIRED SQL (run once in Supabase) ────────────────────────────────────
- *   ALTER TABLE deposits ADD COLUMN IF NOT EXISTS proof_url text;
- *
- *   create table if not exists withdrawals (
- *     id uuid primary key default gen_random_uuid(),
- *     user_id uuid not null references users(id),
- *     amount_cents int not null,
- *     method text default 'telegram',
- *     account text,
- *     status text default 'pending',
- *     decided_at timestamptz,
- *     decided_by text,
- *     created_at timestamptz default now()
- *   );
- *
- *   create or replace function spend_balance(p_user_id uuid, p_amount int)
- *   returns table(new_balance int) language plpgsql as $$
- *   begin
- *     update users
- *        set balance_cents = balance_cents - p_amount,
- *            total_spent_cents = total_spent_cents + p_amount
- *      where id = p_user_id and balance_cents >= p_amount
- *      returning balance_cents into new_balance;
- *     return next;
- *   end $$;
- *
- *   create or replace function credit_balance(p_user_id uuid, p_amount int)
- *   returns table(new_balance int) language plpgsql as $$
- *   begin
- *     update users set balance_cents = balance_cents + p_amount
- *      where id = p_user_id
- *      returning balance_cents into new_balance;
- *     return next;
- *   end $$;
- *
- *   create or replace function withdraw_balance(p_user_id uuid, p_amount int)
- *   returns table(new_balance int) language plpgsql as $$
- *   begin
- *     update users
- *        set balance_cents = balance_cents - p_amount
- *      where id = p_user_id and balance_cents >= p_amount
- *      returning balance_cents into new_balance;
- *     return next;
- *   end $$;
- */
-
 import 'dotenv/config';
 import http from 'node:http';
 import path from 'node:path';
@@ -94,22 +35,25 @@ const config = {
   maxChatAttachmentBytes: num(process.env.MAX_CHAT_ATTACHMENT_BYTES, 30 * 1024 * 1024),
   maxHttpBufferSize:      num(process.env.MAX_HTTP_BUFFER_SIZE, 1e7),
 
-  /* Wallet — integer cents, never below 1 so male can never send for free */
-  messageCostCents:    Math.max(1, Math.round(num(process.env.MESSAGE_COST_CENTS, 10))),
-  attachmentCostCents: Math.max(1, Math.round(num(process.env.ATTACHMENT_COST_CENTS, 10))),
-  depositMinCents:     num(process.env.DEPOSIT_MIN_CENTS, 100),
-  depositMaxCents:     num(process.env.DEPOSIT_MAX_CENTS, 10000),
-  signupBonusCents:    num(process.env.SIGNUP_BONUS_CENTS, 0),
-  autoApproveDeposits: String(process.env.AUTO_APPROVE_DEPOSITS || '').toLowerCase() === 'true'
-                       && (process.env.NODE_ENV || 'development') !== 'production',
+  /* Wallet — integer Stars, never below 1 so male can never send for free */
+  messageCostStars:    Math.max(1, Math.round(num(process.env.MESSAGE_COST_STARS, 1))),
+  attachmentCostStars: Math.max(1, Math.round(num(process.env.ATTACHMENT_COST_STARS, 1))),
+  depositMinStars:     num(process.env.DEPOSIT_MIN_STARS, 10),
+  depositMaxStars:     num(process.env.DEPOSIT_MAX_STARS, 10000),
+  signupBonusStars:    num(process.env.SIGNUP_BONUS_STARS, 0),
 
   /* Female earnings + withdrawals */
   femaleMessageSharePct: num(process.env.FEMALE_MESSAGE_SHARE_PCT, 50),
-  withdrawMinCents:      num(process.env.WITHDRAW_MIN_CENTS, 100),
-  withdrawMaxCents:      num(process.env.WITHDRAW_MAX_CENTS, 100000),
+  withdrawMinStars:      num(process.env.WITHDRAW_MIN_STARS, 1000),
+  withdrawMaxStars:      num(process.env.WITHDRAW_MAX_STARS, 100000),
 
-  /* Deposit proof limits */
-  maxProofBytes:       num(process.env.MAX_PROOF_BYTES, 5 * 1024 * 1024),
+  /* Telegram Stars */
+  telegramBotToken:      process.env.TELEGRAM_BOT_TOKEN || '',
+  telegramBotUsername:   process.env.TELEGRAM_BOT_USERNAME || '',
+  telegramWebhookSecret: process.env.TELEGRAM_WEBHOOK_SECRET || '',
+
+  /* Legacy proof limits (kept for old deposit records / reports) */
+  maxProofBytes: num(process.env.MAX_PROOF_BYTES, 5 * 1024 * 1024),
 
   rateLimits: {
     message:    { capacity: 12, refillPerSec: 2 },
@@ -118,7 +62,7 @@ const config = {
     report:     { capacity: 5,  refillPerSec: 0.05 },
     registerPerHourPerIp: 10,
     loginPer15MinPerIp: 30,
-    depositPerHourPerIp: 20,
+    invoicePerHourPerIp: 20,
     withdrawPerHourPerIp: 10,
   },
 };
@@ -193,10 +137,10 @@ function formatBytes(n) {
   return `${(n / 1024 / 1024).toFixed(2)} MB`;
 }
 
-function formatCents(c) {
-  const n = Number(c) || 0;
-  const sign = n < 0 ? '-' : '';
-  return `${sign}$${(Math.abs(n) / 100).toFixed(2)}`;
+/* ✦ Stars formatting */
+function formatStars(n) {
+  const v = Math.trunc(Number(n) || 0);
+  return `${v} ⭐`;
 }
 
 /* ---- Attachment helpers ---- */
@@ -265,8 +209,9 @@ const mem = {
   reports: [],
   blocks: [],
   transactions: [],
-  deposits: [],
+  deposits: [],       // legacy USD deposits (kept for history)
   withdrawals: [],
+  starPayments: new Map(),  // chargeId -> record
 };
 
 const store = {
@@ -288,7 +233,8 @@ const store = {
       id: randomUUID(), username, gender, password_hash: passwordHash,
       display_name: displayName, avatar_color: avatarColor, avatar_emoji: avatarEmoji,
       token_version: 0, is_suspended: false,
-      balance_cents: 0, total_spent_cents: 0,
+      star_balance: 0, total_spent_stars: 0,
+      telegram_user_id: null, telegram_link_code: null, telegram_link_expires: null,
       created_at: new Date().toISOString(), last_seen: null,
     };
     mem.users.set(user.id, user);
@@ -353,6 +299,57 @@ const store = {
       const u = mem.users.get(id);
       if (u) u.last_seen = new Date().toISOString();
     }
+  },
+
+  async setTelegramUser(userId, telegramUserId) {
+    if (supabase) {
+      const { error } = await supabase.from('users')
+        .update({ telegram_user_id: telegramUserId }).eq('id', userId);
+      if (error) throw error;
+    } else {
+      const u = mem.users.get(userId);
+      if (u) u.telegram_user_id = telegramUserId;
+    }
+  },
+
+  async setTelegramLinkCode(userId, code, expires) {
+    if (supabase) {
+      const { error } = await supabase.from('users')
+        .update({ telegram_link_code: code, telegram_link_expires: expires }).eq('id', userId);
+      if (error) throw error;
+    } else {
+      const u = mem.users.get(userId);
+      if (u) { u.telegram_link_code = code; u.telegram_link_expires = expires; }
+    }
+  },
+
+  async findUserByTelegramId(telegramUserId) {
+    if (supabase) {
+      const { data, error } = await supabase.from('users')
+        .select('*').eq('telegram_user_id', telegramUserId).maybeSingle();
+      if (error) throw error;
+      return data;
+    }
+    for (const u of mem.users.values()) if (u.telegram_user_id === telegramUserId) return u;
+    return null;
+  },
+
+  async findUserByTelegramLinkCode(code) {
+    if (supabase) {
+      const { data, error } = await supabase.from('users')
+        .select('*')
+        .eq('telegram_link_code', code)
+        .gt('telegram_link_expires', new Date().toISOString())
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    }
+    for (const u of mem.users.values()) {
+      if (u.telegram_link_code === code &&
+          u.telegram_link_expires &&
+          new Date(u.telegram_link_expires) > new Date()) return u;
+    }
+    return null;
   },
 
   /* ---- Reports ---- */
@@ -449,61 +446,107 @@ const store = {
     return { totalMale, totalFemale, suspended };
   },
 
-  /* ---- Wallet ---- */
-  async spendBalance(userId, cents) {
-    if (!Number.isInteger(cents) || cents <= 0) return { ok: false, balance: 0 };
+  /* ---- Stars wallet ---- */
+  async spendStars(userId, stars) {
+    if (!Number.isInteger(stars) || stars <= 0) return { ok: false, balance: 0 };
     if (supabase) {
-      const { data, error } = await supabase.rpc('spend_balance', {
-        p_user_id: userId, p_amount: cents,
+      const { data, error } = await supabase.rpc('spend_stars', {
+        p_user_id: userId, p_amount: stars,
       });
-      if (error) { console.error('[spendBalance]', error); return { ok: false, balance: 0 }; }
+      if (error) { console.error('[spendStars]', error); return { ok: false, balance: 0 }; }
       if (!data || !data.length) {
         const u = await this.getUserById(userId);
-        return { ok: false, balance: u?.balance_cents || 0 };
+        return { ok: false, balance: u?.star_balance || 0 };
       }
       return { ok: true, balance: data[0].new_balance };
     }
     const u = mem.users.get(userId);
-    if (!u || (u.balance_cents || 0) < cents) {
-      return { ok: false, balance: u?.balance_cents || 0 };
+    if (!u || (u.star_balance || 0) < stars) {
+      return { ok: false, balance: u?.star_balance || 0 };
     }
-    u.balance_cents -= cents;
-    u.total_spent_cents = (u.total_spent_cents || 0) + cents;
-    return { ok: true, balance: u.balance_cents };
+    u.star_balance -= stars;
+    u.total_spent_stars = (u.total_spent_stars || 0) + stars;
+    return { ok: true, balance: u.star_balance };
   },
 
-  async creditBalance(userId, cents) {
-    if (!Number.isInteger(cents) || cents <= 0) return { ok: false, balance: 0 };
+  async creditStars(userId, stars) {
+    if (!Number.isInteger(stars) || stars <= 0) return { ok: false, balance: 0 };
     if (supabase) {
-      const { data, error } = await supabase.rpc('credit_balance', {
-        p_user_id: userId, p_amount: cents,
+      const { data, error } = await supabase.rpc('credit_stars', {
+        p_user_id: userId, p_amount: stars,
       });
-      if (error) { console.error('[creditBalance]', error); return { ok: false, balance: 0 }; }
+      if (error) { console.error('[creditStars]', error); return { ok: false, balance: 0 }; }
       return { ok: true, balance: data?.[0]?.new_balance ?? 0 };
     }
     const u = mem.users.get(userId);
     if (!u) return { ok: false, balance: 0 };
-    u.balance_cents = (u.balance_cents || 0) + cents;
-    return { ok: true, balance: u.balance_cents };
+    u.star_balance = (u.star_balance || 0) + stars;
+    return { ok: true, balance: u.star_balance };
   },
 
-  async withdrawBalance(userId, cents) {
-    if (!Number.isInteger(cents) || cents <= 0) return { ok: false, balance: 0 };
+  async withdrawStars(userId, stars) {
+    if (!Number.isInteger(stars) || stars <= 0) return { ok: false, balance: 0 };
     if (supabase) {
-      const { data, error } = await supabase.rpc('withdraw_balance', {
-        p_user_id: userId, p_amount: cents,
+      const { data, error } = await supabase.rpc('withdraw_stars', {
+        p_user_id: userId, p_amount: stars,
       });
-      if (error) { console.error('[withdrawBalance]', error); return { ok: false, balance: 0 }; }
+      if (error) { console.error('[withdrawStars]', error); return { ok: false, balance: 0 }; }
       if (!data || !data.length) {
         const u = await this.getUserById(userId);
-        return { ok: false, balance: u?.balance_cents || 0 };
+        return { ok: false, balance: u?.star_balance || 0 };
       }
       return { ok: true, balance: data[0].new_balance };
     }
     const u = mem.users.get(userId);
-    if (!u || (u.balance_cents || 0) < cents) return { ok: false, balance: u?.balance_cents || 0 };
-    u.balance_cents -= cents;
-    return { ok: true, balance: u.balance_cents };
+    if (!u || (u.star_balance || 0) < stars) {
+      return { ok: false, balance: u?.star_balance || 0 };
+    }
+    u.star_balance -= stars;
+    return { ok: true, balance: u.star_balance };
+  },
+
+  async totalStarBalance() {
+    if (supabase) {
+      const { data, error } = await supabase.from('users').select('star_balance');
+      if (error) return 0;
+      return (data || []).reduce((s, r) => s + (r.star_balance || 0), 0);
+    }
+    let sum = 0;
+    for (const u of mem.users.values()) sum += (u.star_balance || 0);
+    return sum;
+  },
+
+  async recordStarPayment(chargeId, userId, amount, payload) {
+    if (supabase) {
+      const { data, error } = await supabase
+        .from('star_payments')
+        .insert({ charge_id: chargeId, user_id: userId, amount, payload })
+        .select('charge_id')
+        .single();
+      if (error) {
+        if (error.code === '23505') return false;
+        throw error;
+      }
+      return !!data;
+    }
+    if (mem.starPayments.has(chargeId)) return false;
+    mem.starPayments.set(chargeId, {
+      charge_id: chargeId, user_id: userId, amount, payload,
+      created_at: new Date().toISOString(),
+    });
+    return true;
+  },
+
+  async listStarPayments(limit = 200) {
+    if (supabase) {
+      const { data, error } = await supabase.from('star_payments')
+        .select('*').order('created_at', { ascending: false }).limit(limit);
+      if (error) throw error;
+      return data;
+    }
+    return Array.from(mem.starPayments.values())
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+      .slice(0, limit);
   },
 
   async insertTransaction(row) {
@@ -528,42 +571,7 @@ const store = {
       .slice(-limit).reverse();
   },
 
-  async totalBalanceCents() {
-    if (supabase) {
-      const { data, error } = await supabase.from('users').select('balance_cents');
-      if (error) return 0;
-      return (data || []).reduce((s, r) => s + (r.balance_cents || 0), 0);
-    }
-    let sum = 0;
-    for (const u of mem.users.values()) sum += (u.balance_cents || 0);
-    return sum;
-  },
-
-  /* ---- Deposits ---- */
-  async createDeposit({ userId, amountCents, method, proofUrl }) {
-    const row = {
-      user_id: userId,
-      amount_cents: amountCents,
-      method: method || 'demo',
-      status: 'pending',
-      proof_url: proofUrl || null,
-    };
-    if (supabase) {
-      const { data, error } = await supabase.from('deposits').insert(row).select('*').single();
-      if (error) throw error;
-      return data;
-    }
-    const d = {
-      ...row,
-      id: randomUUID(),
-      created_at: new Date().toISOString(),
-      decided_at: null,
-      decided_by: null,
-    };
-    mem.deposits.push(d);
-    return d;
-  },
-
+  /* ---- Legacy deposits (kept for history) ---- */
   async getDeposit(id) {
     if (!UUID_RE.test(id)) return null;
     if (supabase) {
@@ -599,11 +607,12 @@ const store = {
   },
 
   /* ---- Withdrawals (female only) ---- */
-  async createWithdrawal({ userId, amountCents, method, account }) {
+  async createWithdrawal({ userId, amountStars, method, account }) {
     const row = {
       user_id: userId,
-      amount_cents: amountCents,
-      method: method || 'telegram',
+      amount_cents: 0,            // legacy column — 0 for Stars era
+      amount_stars: amountStars,
+      method: method || 'telebirr',
       account: account || null,
       status: 'pending',
     };
@@ -666,10 +675,10 @@ const store = {
  * ==================================================================== */
 const live = {
   socketsByUser: new Map(),
-  onlineUsers: new Map(),        // userId -> { user, sockets: Set }
+  onlineUsers: new Map(),
   queue: { male: [], female: [] },
-  chats: new Map(),              // chatId -> chat
-  activeChatByUser: new Map(),   // userId -> chatId
+  chats: new Map(),
+  activeChatByUser: new Map(),
   counters: { matchesMade: 0, reactions: 0, edits: 0, deletes: 0, reports: 0, blocks: 0 },
   startedAt: Date.now(),
 };
@@ -893,8 +902,9 @@ function publicUser(u) {
     avatarColor: u.avatar_color,
     avatarEmoji: u.avatar_emoji,
     matchGender: u.gender === 'male' ? 'female' : 'male',
-    balanceCents: u.balance_cents || 0,
+    starBalance: u.star_balance || 0,
     canWithdraw: u.gender === 'female',
+    telegramLinked: !!u.telegram_user_id,
   };
 }
 
@@ -942,6 +952,23 @@ function syncProfileToLive(user) {
 }
 
 /* ==================================================================== *
+ *  TELEGRAM STARS API
+ * ==================================================================== */
+const TELEGRAM_API = 'https://api.telegram.org';
+
+async function tgCall(method, body) {
+  if (!config.telegramBotToken) throw new Error('telegram_not_configured');
+  const res = await fetch(`${TELEGRAM_API}/bot${config.telegramBotToken}/${method}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!data.ok) throw Object.assign(new Error(data.description || 'telegram_error'), { data });
+  return data.result;
+}
+
+/* ==================================================================== *
  *  AUTH ROUTES
  * ==================================================================== */
 app.post('/auth/register', async (req, res) => {
@@ -984,14 +1011,14 @@ app.post('/auth/register', async (req, res) => {
       username, gender, passwordHash, displayName, avatarColor, avatarEmoji,
     });
 
-    if (config.signupBonusCents > 0) {
-      const { balance } = await store.creditBalance(user.id, config.signupBonusCents);
+    if (config.signupBonusStars > 0) {
+      const { balance } = await store.creditStars(user.id, config.signupBonusStars);
       await store.insertTransaction({
         user_id: user.id, kind: 'admin_credit',
-        amount_cents: config.signupBonusCents, ref: null,
+        amount_cents: 0, amount_stars: config.signupBonusStars, ref: null,
         meta: { reason: 'signup_bonus' },
       });
-      user.balance_cents = balance;
+      user.star_balance = balance;
     }
 
     const token = signToken(user);
@@ -1091,45 +1118,158 @@ app.patch('/auth/profile', authMiddleware, async (req, res) => {
   }
 });
 
+/* ---- Telegram account linking ---- */
+app.post('/auth/telegram/link', authMiddleware, async (req, res) => {
+  try {
+    if (!config.telegramBotUsername) {
+      return res.status(500).json({ error: 'telegram_not_configured', message: 'Telegram bot is not configured.' });
+    }
+    const code = randomBytes(12).toString('hex').slice(0, 16).toUpperCase();
+    const expires = new Date(Date.now() + 15 * 60_000).toISOString();
+    await store.setTelegramLinkCode(req.user.id, code, expires);
+
+    res.json({
+      code,
+      expiresAt: expires,
+      botUrl: `https://t.me/${config.telegramBotUsername}?start=${code}`,
+    });
+  } catch (e) {
+    console.error('[telegram/link]', e);
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+/* ==================================================================== *
+ *  TELEGRAM WEBHOOK  (Stars invoice flow)
+ * ==================================================================== */
+app.post('/telegram/webhook', async (req, res) => {
+  /* Verify Telegram's secret header if configured */
+  const secret = req.headers['x-telegram-bot-api-secret-token'] || '';
+  if (config.telegramWebhookSecret && secret !== config.telegramWebhookSecret) {
+    return res.status(401).json({ error: 'unauthorized' });
+  }
+
+  try {
+    const update = req.body || {};
+
+    /* ---- 1) Pre-checkout — must answer within 10 seconds ---- */
+    if (update.pre_checkout_query) {
+      const q = update.pre_checkout_query;
+      try {
+        await tgCall('answerPreCheckoutQuery', {
+          pre_checkout_query_id: q.id,
+          ok: true,
+        });
+      } catch (e) {
+        console.error('[tg answerPreCheckout]', e);
+      }
+      return res.json({ ok: true });
+    }
+
+    /* ---- 2) /start <code> — link Telegram account ---- */
+    const msg = update.message;
+    if (msg?.text && msg.text.startsWith('/start')) {
+      const parts = msg.text.split(/\s+/);
+      const code = parts[1];
+      const chatId = msg.chat?.id;
+      const telegramUserId = msg.from?.id;
+
+      if (code && chatId && telegramUserId) {
+        const veilUser = await store.findUserByTelegramLinkCode(code).catch(() => null);
+        if (veilUser) {
+          await store.setTelegramUser(veilUser.id, telegramUserId).catch((e) => console.error('[tg link]', e));
+          tgCall('sendMessage', {
+            chat_id: chatId,
+            text: '✅ Your Veil account is linked. Return to the app to top up with Stars.',
+          }).catch(() => {});
+        } else {
+          tgCall('sendMessage', {
+            chat_id: chatId,
+            text: '❌ Link code invalid or expired. Please generate a new one from Veil.',
+          }).catch(() => {});
+        }
+      } else if (chatId) {
+        tgCall('sendMessage', {
+          chat_id: chatId,
+          text: 'To link your Veil account, use the "Link Telegram" button inside the Veil app.',
+        }).catch(() => {});
+      }
+      return res.json({ ok: true });
+    }
+
+    /* ---- 3) successful_payment — credit Stars exactly once ---- */
+    const sp = msg?.successful_payment;
+    if (sp) {
+      const chargeId = sp.telegram_payment_charge_id;
+      const amount = sp.total_amount;               // Stars, integer
+      const payload = sp.invoice_payload || '';     // "veil:<userId>:<orderId>"
+
+      const m = /^veil:([0-9a-f-]{36}):(.+)$/i.exec(payload);
+      if (!m) {
+        console.error('[tg payment] bad payload', payload);
+        return res.json({ ok: true });
+      }
+      const [, veilUserId] = m;
+
+      /* Idempotency — first insert returns true */
+      const inserted = await store.recordStarPayment(chargeId, veilUserId, amount, payload);
+      if (!inserted) {
+        console.log('[tg payment] duplicate charge ignored', chargeId);
+        return res.json({ ok: true });
+      }
+
+      const { balance } = await store.creditStars(veilUserId, amount);
+      await store.insertTransaction({
+        user_id: veilUserId,
+        kind: 'deposit',
+        amount_cents: 0,
+        amount_stars: amount,
+        ref: chargeId,
+        meta: { method: 'telegram_stars', chargeId },
+      });
+
+      emitToUser(veilUserId, 'wallet:update', {
+        starBalance: balance,
+        deltaStars: amount,
+        reason: 'deposit',
+      });
+
+      tgCall('sendMessage', {
+        chat_id: msg.chat?.id,
+        text: `✅ Top-up received: ${amount} ⭐`,
+      }).catch(() => {});
+
+      return res.json({ ok: true });
+    }
+
+    /* ---- Anything else: just ack ---- */
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('[telegram/webhook]', e);
+    /* Return 500 so Telegram retries important updates */
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
 /* ==================================================================== *
  *  WALLET ROUTES
  * ==================================================================== */
-async function settleDeposit(depositId, decision, decidedBy) {
-  const d = await store.getDeposit(depositId);
-  if (!d) return null;
-  if (d.status !== 'pending') return d;             // idempotent
-  const updated = await store.decideDeposit(depositId, decision, decidedBy);
-  if (decision === 'approved') {
-    const { balance } = await store.creditBalance(d.user_id, d.amount_cents);
-    await store.insertTransaction({
-      user_id: d.user_id, kind: 'deposit',
-      amount_cents: d.amount_cents, ref: d.id,
-      meta: { method: d.method, decidedBy },
-    });
-    emitToUser(d.user_id, 'wallet:update', {
-      balanceCents: balance,
-      deltaCents: d.amount_cents,
-      reason: 'deposit',
-    });
-  }
-  return updated;
-}
-
 app.get('/wallet/me', authMiddleware, async (req, res) => {
   try {
     const u = await store.getUserById(req.user.id);
     res.json({
-      balanceCents: u.balance_cents || 0,
-      totalSpentCents: u.total_spent_cents || 0,
-      messageCostCents: config.messageCostCents,
-      attachmentCostCents: config.attachmentCostCents,
-      depositMinCents: config.depositMinCents,
-      depositMaxCents: config.depositMaxCents,
+      starBalance: u.star_balance || 0,
+      totalSpentStars: u.total_spent_stars || 0,
+      messageCostStars: config.messageCostStars,
+      attachmentCostStars: config.attachmentCostStars,
+      depositMinStars: config.depositMinStars,
+      depositMaxStars: config.depositMaxStars,
       gender: u.gender,
       canWithdraw: u.gender === 'female',
       femaleMessageSharePct: config.femaleMessageSharePct,
-      withdrawMinCents: config.withdrawMinCents,
-      withdrawMaxCents: config.withdrawMaxCents,
+      withdrawMinStars: config.withdrawMinStars,
+      withdrawMaxStars: config.withdrawMaxStars,
+      telegramLinked: !!u.telegram_user_id,
     });
   } catch (e) {
     console.error('[wallet/me]', e);
@@ -1148,61 +1288,51 @@ app.get('/wallet/transactions', authMiddleware, async (req, res) => {
   }
 });
 
-app.post('/wallet/deposit', authMiddleware, async (req, res) => {
+/* ---- Create a Telegram Stars invoice (deposit) ---- */
+app.post('/wallet/stars/invoice', authMiddleware, async (req, res) => {
   try {
     const ip = req.ip || 'unknown';
-    if (!httpAllow(`dep:${ip}`, config.rateLimits.depositPerHourPerIp, 3_600_000)) {
-      return res.status(429).json({ error: 'rate_limited', message: 'Too many deposit requests.' });
+    if (!httpAllow(`inv:${ip}`, config.rateLimits.invoicePerHourPerIp, 3_600_000)) {
+      return res.status(429).json({ error: 'rate_limited', message: 'Too many invoice requests.' });
     }
-    const amountCents = Math.trunc(Number(req.body?.amountCents));
-    if (!Number.isInteger(amountCents) ||
-        amountCents < config.depositMinCents ||
-        amountCents > config.depositMaxCents) {
+
+    const amountStars = Math.trunc(Number(req.body?.amountStars));
+    if (!Number.isInteger(amountStars) ||
+        amountStars < config.depositMinStars ||
+        amountStars > config.depositMaxStars) {
       return res.status(400).json({
         error: 'invalid_amount',
-        message: `Amount must be between ${formatCents(config.depositMinCents)} and ${formatCents(config.depositMaxCents)}.`,
+        message: `Amount must be between ${config.depositMinStars} and ${config.depositMaxStars} Stars.`,
       });
     }
-    const method = String(req.body?.method || 'demo').slice(0, 32);
 
-    let proofUrl = null;
-    const proofDataUrl = req.body?.proofDataUrl;
-    if (proofDataUrl != null && proofDataUrl !== '') {
-      const parsed = parseDataUrl(proofDataUrl);
-      if (!parsed) {
-        return res.status(400).json({ error: 'invalid_proof', message: 'Proof image is invalid.' });
-      }
-      if (parsed.size > config.maxProofBytes) {
-        return res.status(400).json({
-          error: 'proof_too_large',
-          message: `Proof image must be under ${formatBytes(config.maxProofBytes)}.`,
-        });
-      }
-      if (!IMAGE_MIMES.has(parsed.mime)) {
-        return res.status(400).json({
-          error: 'invalid_proof_type',
-          message: 'Proof must be a JPEG, PNG, WebP, GIF or BMP image.',
-        });
-      }
-      proofUrl = proofDataUrl;
+    const u = await store.getUserById(req.user.id);
+    if (!u.telegram_user_id) {
+      return res.status(400).json({
+        error: 'telegram_not_linked',
+        message: 'Link your Telegram account first to top up with Stars.',
+      });
     }
 
-    const deposit = await store.createDeposit({
-      userId: req.user.id, amountCents, method, proofUrl,
+    const orderId = randomUUID();
+    const payload = `veil:${req.user.id}:${orderId}`;
+
+    const invoiceUrl = await tgCall('createInvoiceLink', {
+      title: 'Veil Stars',
+      description: `Top up ${amountStars} Stars for Veil. All sales final.`,
+      payload,
+      currency: 'XTR',
+      prices: [{ label: 'Stars', amount: amountStars }],
     });
 
-    if (config.autoApproveDeposits) {
-      await settleDeposit(deposit.id, 'approved', 'auto');
-    }
-
-    const fresh = await store.getDeposit(deposit.id);
-    res.json({ deposit: fresh });
+    res.json({ invoiceUrl, orderId, amountStars });
   } catch (e) {
-    console.error('[wallet/deposit]', e);
-    res.status(500).json({ error: 'server_error', message: 'Deposit failed' });
+    console.error('[wallet/stars/invoice]', e);
+    res.status(500).json({ error: 'server_error', message: e.message || 'Could not create invoice' });
   }
 });
 
+/* ---- Withdrawals (female only) ---- */
 app.post('/wallet/withdraw', authMiddleware, async (req, res) => {
   try {
     if (req.user.gender !== 'female') {
@@ -1217,52 +1347,53 @@ app.post('/wallet/withdraw', authMiddleware, async (req, res) => {
       return res.status(429).json({ error: 'rate_limited', message: 'Too many withdrawal requests.' });
     }
 
-    const amountCents = Math.trunc(Number(req.body?.amountCents));
+    const amountStars = Math.trunc(Number(req.body?.amountStars));
     if (
-      !Number.isInteger(amountCents) ||
-      amountCents < config.withdrawMinCents ||
-      amountCents > config.withdrawMaxCents
+      !Number.isInteger(amountStars) ||
+      amountStars < config.withdrawMinStars ||
+      amountStars > config.withdrawMaxStars
     ) {
       return res.status(400).json({
         error: 'invalid_amount',
-        message: `Amount must be between ${formatCents(config.withdrawMinCents)} and ${formatCents(config.withdrawMaxCents)}.`,
+        message: `Amount must be between ${config.withdrawMinStars} and ${config.withdrawMaxStars} Stars.`,
       });
     }
 
-    const method = String(req.body?.method || 'telegram').slice(0, 32);
+    const method = String(req.body?.method || 'telebirr').slice(0, 32);
     const account = cleanText(req.body?.account, 120);
     if (!account) {
       return res.status(400).json({ error: 'invalid_account', message: 'Payout account is required.' });
     }
 
-    const debit = await store.withdrawBalance(req.user.id, amountCents);
+    const debit = await store.withdrawStars(req.user.id, amountStars);
     if (!debit.ok) {
       return res.status(400).json({
         error: 'insufficient_balance',
         message: 'Insufficient balance.',
-        balanceCents: debit.balance,
+        starBalance: debit.balance,
       });
     }
 
     const withdrawal = await store.createWithdrawal({
-      userId: req.user.id, amountCents, method, account,
+      userId: req.user.id, amountStars, method, account,
     });
 
     await store.insertTransaction({
       user_id: req.user.id,
       kind: 'withdrawal',
-      amount_cents: -amountCents,
+      amount_cents: 0,
+      amount_stars: -amountStars,
       ref: withdrawal.id,
       meta: { method, account },
     });
 
     emitToUser(req.user.id, 'wallet:update', {
-      balanceCents: debit.balance,
-      deltaCents: -amountCents,
+      starBalance: debit.balance,
+      deltaStars: -amountStars,
       reason: 'withdrawal',
     });
 
-    res.json({ withdrawal, balanceCents: debit.balance });
+    res.json({ withdrawal, starBalance: debit.balance });
   } catch (e) {
     console.error('[wallet/withdraw]', e);
     res.status(500).json({ error: 'server_error', message: 'Withdrawal failed' });
@@ -1308,9 +1439,8 @@ app.get('/admin/stats', adminAuth, async (req, res) => {
       }
     }
 
-    const pendingDeposits = (await store.listDeposits('pending')).length;
     const pendingWithdrawals = (await store.listWithdrawals('pending')).length;
-    const totalBalanceCents = await store.totalBalanceCents();
+    const totalStarBalance = await store.totalStarBalance();
 
     res.json({
       registrations: {
@@ -1329,9 +1459,8 @@ app.get('/admin/stats', adminAuth, async (req, res) => {
       },
       counters: { ...live.counters },
       wallet: {
-        pendingDeposits,
         pendingWithdrawals,
-        totalBalanceCents,
+        totalStarBalance,
       },
       system: {
         uptimeSeconds: Math.floor((Date.now() - live.startedAt) / 1000),
@@ -1407,25 +1536,38 @@ app.post('/admin/users/:id/suspend', adminAuth, async (req, res) => {
 
 app.post('/admin/users/:id/credit', adminAuth, async (req, res) => {
   try {
-    const amountCents = Math.trunc(Number(req.body?.amountCents));
-    if (!Number.isInteger(amountCents) || amountCents <= 0 || amountCents > 1_000_000) {
+    const amountStars = Math.trunc(Number(req.body?.amountStars));
+    if (!Number.isInteger(amountStars) || amountStars <= 0 || amountStars > 1_000_000) {
       return res.status(400).json({ error: 'invalid_amount' });
     }
-    const { balance } = await store.creditBalance(req.params.id, amountCents);
+    const { balance } = await store.creditStars(req.params.id, amountStars);
     await store.insertTransaction({
       user_id: req.params.id, kind: 'admin_credit',
-      amount_cents: amountCents, ref: null, meta: { by: 'admin' },
+      amount_cents: 0, amount_stars: amountStars, ref: null, meta: { by: 'admin' },
     });
     emitToUser(req.params.id, 'wallet:update', {
-      balanceCents: balance, deltaCents: amountCents, reason: 'admin_credit',
+      starBalance: balance, deltaStars: amountStars, reason: 'admin_credit',
     });
-    res.json({ ok: true, balanceCents: balance });
+    res.json({ ok: true, starBalance: balance });
   } catch (e) {
     console.error('[admin/credit]', e);
     res.status(500).json({ error: 'server_error' });
   }
 });
 
+/* ---- Stars payments (new flow) ---- */
+app.get('/admin/star-payments', adminAuth, async (req, res) => {
+  try {
+    const limit = Math.min(500, Math.max(1, num(req.query.limit, 200)));
+    const payments = await store.listStarPayments(limit);
+    res.json({ payments });
+  } catch (e) {
+    console.error('[admin/star-payments]', e);
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+/* ---- Legacy deposits (history only — no new records) ---- */
 app.get('/admin/deposits', adminAuth, async (req, res) => {
   try {
     const status = req.query.status ? String(req.query.status) : undefined;
@@ -1433,28 +1575,6 @@ app.get('/admin/deposits', adminAuth, async (req, res) => {
     res.json({ deposits });
   } catch (e) {
     console.error('[admin/deposits]', e);
-    res.status(500).json({ error: 'server_error' });
-  }
-});
-
-app.post('/admin/deposits/:id/approve', adminAuth, async (req, res) => {
-  try {
-    const d = await settleDeposit(req.params.id, 'approved', 'admin');
-    if (!d) return res.status(404).json({ error: 'not_found' });
-    res.json({ deposit: d });
-  } catch (e) {
-    console.error('[admin/deposit approve]', e);
-    res.status(500).json({ error: 'server_error' });
-  }
-});
-
-app.post('/admin/deposits/:id/reject', adminAuth, async (req, res) => {
-  try {
-    const d = await settleDeposit(req.params.id, 'rejected', 'admin');
-    if (!d) return res.status(404).json({ error: 'not_found' });
-    res.json({ deposit: d });
-  } catch (e) {
-    console.error('[admin/deposit reject]', e);
     res.status(500).json({ error: 'server_error' });
   }
 });
@@ -1467,22 +1587,26 @@ async function settleWithdrawal(id, decision, decidedBy) {
   const updated = await store.decideWithdrawal(id, decision, decidedBy);
 
   if (decision === 'rejected') {
-    const { balance } = await store.creditBalance(w.user_id, w.amount_cents);
-    await store.insertTransaction({
-      user_id: w.user_id,
-      kind: 'withdrawal_refund',
-      amount_cents: w.amount_cents,
-      ref: w.id,
-      meta: { decidedBy },
-    });
-    emitToUser(w.user_id, 'wallet:update', {
-      balanceCents: balance,
-      deltaCents: w.amount_cents,
-      reason: 'withdrawal_refund',
-    });
+    const starsToRefund = w.amount_stars || 0;
+    if (starsToRefund > 0) {
+      const { balance } = await store.creditStars(w.user_id, starsToRefund);
+      await store.insertTransaction({
+        user_id: w.user_id,
+        kind: 'withdrawal_refund',
+        amount_cents: 0,
+        amount_stars: starsToRefund,
+        ref: w.id,
+        meta: { decidedBy },
+      });
+      emitToUser(w.user_id, 'wallet:update', {
+        starBalance: balance,
+        deltaStars: starsToRefund,
+        reason: 'withdrawal_refund',
+      });
+    }
   } else {
     emitToUser(w.user_id, 'withdrawal:update', {
-      id: w.id, status: 'approved', amountCents: w.amount_cents,
+      id: w.id, status: 'approved', amountStars: w.amount_stars || 0,
     });
   }
   return updated;
@@ -1591,15 +1715,16 @@ io.on('connection', (socket) => {
     matchGender: user.gender === 'male' ? 'female' : 'male',
     avatarColor: user.avatar_color,
     avatarEmoji: user.avatar_emoji,
-    balanceCents: user.balance_cents || 0,
-    messageCostCents: config.messageCostCents,
-    attachmentCostCents: config.attachmentCostCents,
-    depositMinCents: config.depositMinCents,
-    depositMaxCents: config.depositMaxCents,
+    starBalance: user.star_balance || 0,
+    messageCostStars: config.messageCostStars,
+    attachmentCostStars: config.attachmentCostStars,
+    depositMinStars: config.depositMinStars,
+    depositMaxStars: config.depositMaxStars,
     canWithdraw: user.gender === 'female',
     femaleMessageSharePct: config.femaleMessageSharePct,
-    withdrawMinCents: config.withdrawMinCents,
-    withdrawMaxCents: config.withdrawMaxCents,
+    withdrawMinStars: config.withdrawMinStars,
+    withdrawMaxStars: config.withdrawMaxStars,
+    telegramLinked: !!user.telegram_user_id,
   });
 
   /* Resume an active chat after reconnect */
@@ -1653,7 +1778,7 @@ io.on('connection', (socket) => {
     leaveChat(chatId, userId, 'peer_left');
   });
 
-  /* ---------------- Messages (wallet-aware) ---------------- */
+  /* ---------------- Messages (Stars wallet-aware) ---------------- */
   on(socket, 'msg:send', async (payload) => {
     const chatId = payload?.chatId;
     const chat = live.chats.get(chatId);
@@ -1715,23 +1840,22 @@ io.on('connection', (socket) => {
     }
 
     /* ---- Charge sender ----
-       ✦ FEMALE: text, image, file, audio are ALL FREE (cost 0).
-       ✦ MALE: text costs messageCostCents; image/file/audio cost attachmentCostCents.
-       ✦ MALE with insufficient balance cannot send ANY type. */
-    const costCents = user.gender === 'female'
+       ✦ FEMALE: text, image, file, audio are ALL FREE (0 Stars).
+       ✦ MALE: text costs messageCostStars; image/file/audio cost attachmentCostStars. */
+    const costStars = user.gender === 'female'
       ? 0
-      : (type === 'text' ? config.messageCostCents : config.attachmentCostCents);
+      : (type === 'text' ? config.messageCostStars : config.attachmentCostStars);
 
-    if (costCents > 0) {
-      const spend = await store.spendBalance(userId, costCents);
+    if (costStars > 0) {
+      const spend = await store.spendStars(userId, costStars);
       if (!spend.ok) {
         return appError(socket, 'insufficient_balance',
-          `Insufficient balance (need ${formatCents(costCents)}). Please deposit to send ${type === 'text' ? 'messages' : 'attachments'}.`,
-          { clientId, requiredCents: costCents, balanceCents: spend.balance });
+          `Insufficient balance (need ${formatStars(costStars)}). Please top up to send ${type === 'text' ? 'messages' : 'attachments'}.`,
+          { clientId, requiredStars: costStars, balanceStars: spend.balance });
       }
       socket.emit('wallet:update', {
-        balanceCents: spend.balance,
-        deltaCents: -costCents,
+        starBalance: spend.balance,
+        deltaStars: -costStars,
         reason: type === 'text' ? 'message' : 'attachment',
       });
     }
@@ -1776,34 +1900,35 @@ io.on('connection', (socket) => {
     chat.lastActivity = Date.now();
     if (parsedForAttachment) chat.totalAttachmentBytes += parsedForAttachment.size;
 
-    /* ---- Ledger row for sender (fire-and-forget) ---- */
-    if (costCents > 0) {
+    /* ---- Ledger row for sender ---- */
+    if (costStars > 0) {
       store.insertTransaction({
         user_id: userId,
         kind: type === 'text' ? 'message' : 'attachment',
-        amount_cents: -costCents,
+        amount_cents: 0,
+        amount_stars: -costStars,
         ref: msg.id,
         meta: { chatId: chat.chatId, type },
       }).catch(() => {});
     }
 
-    /* ---- ✦ Female earning: 50% of EVERY male message charge
-            (text, image, file, audio) ---- */
+    /* ---- Female earning: 50% of EVERY male message charge ---- */
     if (
       user.gender === 'male' &&
       config.femaleMessageSharePct > 0 &&
-      costCents > 0
+      costStars > 0
     ) {
       const female = chat.members.find((m) => m.id !== userId && m.gender === 'female');
       if (female) {
-        const shareCents = Math.floor((costCents * config.femaleMessageSharePct) / 100);
-        if (shareCents > 0) {
-          const credit = await store.creditBalance(female.id, shareCents);
+        const shareStars = Math.floor((costStars * config.femaleMessageSharePct) / 100);
+        if (shareStars > 0) {
+          const credit = await store.creditStars(female.id, shareStars);
           if (credit.ok) {
             store.insertTransaction({
               user_id: female.id,
               kind: 'earning',
-              amount_cents: shareCents,
+              amount_cents: 0,
+              amount_stars: shareStars,
               ref: msg.id,
               meta: {
                 chatId: chat.chatId,
@@ -1814,8 +1939,8 @@ io.on('connection', (socket) => {
             }).catch(() => {});
 
             emitToUser(female.id, 'wallet:update', {
-              balanceCents: credit.balance,
-              deltaCents: shareCents,
+              starBalance: credit.balance,
+              deltaStars: shareStars,
               reason: 'female_earning',
             });
           }
@@ -2050,12 +2175,20 @@ setInterval(() => {
 httpServer.listen(config.port, () => {
   console.log(`[veil] listening on http://localhost:${config.port}`);
   console.log(`[veil] database: ${dbEnabled ? 'supabase' : 'in-memory (dev only)'}`);
-  console.log(`[veil] FEMALE: text/image/file/audio FREE · MALE: text ${formatCents(config.messageCostCents)}, attachments ${formatCents(config.attachmentCostCents)}`);
+  console.log(`[veil] FEMALE: text/image/file/audio FREE · MALE: text ${formatStars(config.messageCostStars)}, attachments ${formatStars(config.attachmentCostStars)}`);
   console.log(`[veil] female share of male charges: ${config.femaleMessageSharePct}%`);
-  console.log(`[veil] withdrawals: FEMALE ONLY · min ${formatCents(config.withdrawMinCents)} · max ${formatCents(config.withdrawMaxCents)}`);
-  console.log(`[veil] auto-approve deposits: ${config.autoApproveDeposits ? 'ON (dev)' : 'OFF'}`);
-  console.log(`[veil] max proof image: ${formatBytes(config.maxProofBytes)}`);
+  console.log(`[veil] withdrawals: FEMALE ONLY · min ${formatStars(config.withdrawMinStars)} · max ${formatStars(config.withdrawMaxStars)}`);
+  console.log(`[veil] deposit range: ${formatStars(config.depositMinStars)} – ${formatStars(config.depositMaxStars)} via Telegram Stars`);
+  console.log(`[veil] telegram bot: ${config.telegramBotToken ? (config.telegramBotUsername || 'configured') : 'NOT CONFIGURED'}`);
+  console.log(`[veil] webhook secret: ${config.telegramWebhookSecret ? 'set' : 'NOT SET (webhook unauthenticated)'}`);
   console.log(`[veil] admin dashboard: http://localhost:${config.port}/admin`);
+
+  if (!config.telegramBotToken) {
+    console.warn('[veil] ⚠  TELEGRAM_BOT_TOKEN is missing — /wallet/stars/invoice will fail until set.');
+  }
+  if (!config.telegramBotUsername) {
+    console.warn('[veil] ⚠  TELEGRAM_BOT_USERNAME is missing — /auth/telegram/link will fail until set.');
+  }
 });
 
 process.on('SIGTERM', () => {
