@@ -2,7 +2,7 @@ import 'dotenv/config';
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const WEBHOOK_URL = process.env.TELEGRAM_WEBHOOK_URL
-  || 'https://your-domain.example/telegram/webhook';
+  || 'https://cast-iron-mtjs.onrender.com/telegram/webhook';
 const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET;
 
 if (!BOT_TOKEN) { console.error('TELEGRAM_BOT_TOKEN missing'); process.exit(1); }
