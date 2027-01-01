@@ -260,8 +260,8 @@
           <div class="text-xs text-slate-400">Earnings from messages</div>
           <div class="text-2xl font-semibold mt-1 text-pink-300" id="dash-earned-total">0 ⭐</div>
           <div class="text-[11px] text-slate-500 mt-1">
-            You earn <span id="dash-share-pct" class="text-pink-300 font-medium">1/2</span>
-            of every text, image, file &amp; voice.
+            You earn <span id="dash-share-pct" class="text-pink-300 font-medium">50% (min 1 ⭐)</span>
+            of every male text, image, file &amp; voice.
           </div>
         </div>
         <button id="btn-withdraw" class="btn-primary !px-4 !py-2 text-sm flex-shrink-0">Withdraw</button>
@@ -421,7 +421,7 @@
 
 <div id="msg-menu" class="hidden fixed z-[95] msg-menu"></div>
 
-<!-- ✦ WITHDRAWAL MODAL (female-only) -->
+<!-- ✦ WITHDRAWAL MODAL (female-only, Telegram username payout) -->
 <div id="withdraw-modal" class="hidden fixed inset-0 z-[91] bg-black/70 backdrop-blur-sm grid place-items-center p-4">
   <div class="card p-6 w-full max-w-sm">
     <h3 class="text-lg font-semibold mb-1">Withdraw funds</h3>
@@ -437,11 +437,11 @@
     <label class="block text-xs text-slate-400 mb-1">Payout method</label>
     <select id="withdraw-method"
       class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent mb-3">
-      <option value="telebirr">Telebirr</option>
+      <option value="telegram">Telegram (@username)</option>
     </select>
 
-    <label class="block text-xs text-slate-400 mb-1">Telebirr account</label>
-    <input id="withdraw-account" type="text" placeholder="Telebirr number (e.g. 09xxxxxxxx)"
+    <label class="block text-xs text-slate-400 mb-1">Telegram username</label>
+    <input id="withdraw-account" type="text" placeholder="@your_telegram_username"
       class="w-full bg-ink-800 border border-white/10 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/30 mb-4" />
 
     <p id="withdraw-error" class="hidden text-xs text-red-400 mb-3"></p>
@@ -613,8 +613,6 @@ function getTelegramWebApp() {
 function isInsideTelegramMiniApp() {
   const tg = getTelegramWebApp();
   if (!tg) return false;
-  // In a regular browser, telegram-web-app.js still defines openInvoice,
-  // but platform is 'unknown' and initData is empty. Calling openInvoice there throws WebAppMethodUnsupported.
   return !!(tg.platform && tg.platform !== 'unknown');
 }
 
@@ -829,7 +827,10 @@ function refreshGenderUI() {
   if (panel) panel.classList.toggle('hidden', !female);
 
   const sharePctEl = $('dash-share-pct');
-  if (sharePctEl) sharePctEl.textContent = String(S.wallet.femaleMessageSharePct || 50);
+  if (sharePctEl) {
+    const pct = Number(S.wallet.femaleMessageSharePct || 50);
+    sharePctEl.textContent = `${pct}% (min 1 ⭐)`;
+  }
 
   /* Dashboard cost line */
   const costTextEl = $('dash-cost-text');
@@ -1096,8 +1097,6 @@ function openDepositModal() {
         const url = data.invoiceUrl;
         if (!url) { toast('Invoice link missing', 'err'); return false; }
 
-        /* Try native Mini App openInvoice ONLY if we are truly inside Telegram
-           and the client supports Bot API 6.1+ (openInvoice was added in 6.1). */
         const inTelegram = isInsideTelegramMiniApp();
         const versionOk = isTelegramVersionAtLeast('6.1');
         const tg = getTelegramWebApp();
@@ -1116,13 +1115,10 @@ function openDepositModal() {
             return true;
           } catch (err) {
             console.warn('[openInvoice] falling back:', err);
-            /* Fall through to browser fallback below */
           }
         }
 
-        /* Fallback: regular browser, older Telegram client, or WebAppMethodUnsupported.
-           Replace the modal contents with a direct clickable invoice link so popup blockers
-           don't swallow window.open() after an async fetch. */
+        /* Fallback for regular browser or older Telegram client */
         const modalBody = $('modal-body');
         const modalFields = $('modal-fields');
         const confirmBtn = $('modal-confirm');
@@ -1138,7 +1134,7 @@ function openDepositModal() {
                 class="inline-flex items-center justify-center gap-1.5 w-full px-3 py-2.5 rounded-lg bg-accent text-white text-sm font-semibold hover:brightness-110">
                 Open Telegram Invoice →
               </a>
-              <p class="text-slate-400">If you are in a regular browser, tap the button above on a device with Telegram installed. Your balance updates automatically after payment.</p>
+              <p class="text-slate-400">Tap the button above on a device with Telegram installed. Your balance updates automatically after payment.</p>
             </div>
           `;
         }
@@ -1156,7 +1152,7 @@ function openDepositModal() {
             hide('modal');
           };
         }
-        return false; /* keep modal open so the user can click the link */
+        return false;
       } catch (e) {
         toast(e.data?.message || e.message || 'Could not create invoice', 'err');
         return false;
@@ -1176,7 +1172,7 @@ async function openTelegramLinkModal() {
           <div><span class="text-slate-400">Link code:</span> <span class="font-mono text-white text-sm select-all">${esc(data.code)}</span></div>
           <a href="${esc(data.botUrl)}" target="_blank" rel="noopener"
             class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-accent text-white text-xs font-medium hover:brightness-110">Open Telegram Bot →</a>
-          <p class="text-slate-400">Code expires in 15 minutes. After pressing Start in Telegram, come back and tap "Check status".</p>
+          <p class="text-slate-400">Code expires in 15 minutes. After pressing Start in Telegram, come back and tap "Confirm".</p>
         </div>
       `,
       onConfirm: async () => {
@@ -1195,7 +1191,7 @@ async function openTelegramLinkModal() {
   }
 }
 
-/* ✦ Withdrawal flow (female-only, Stars) */
+/* ✦ Withdrawal flow (female-only, Telegram username payout) */
 function openWithdrawModal() {
   if (!S.wallet.canWithdraw) {
     toast('Withdrawals are for female accounts only.', 'err');
@@ -1218,8 +1214,8 @@ async function submitWithdraw() {
   errEl.classList.add('hidden');
 
   const amountStars = Math.trunc(Number($('withdraw-amount').value));
-  const method = $('withdraw-method').value || 'telebirr';
-  const account = $('withdraw-account').value.trim();
+  const method = $('withdraw-method').value || 'telegram';
+  let account = $('withdraw-account').value.trim();
 
   if (!Number.isInteger(amountStars) || amountStars <= 0) {
     errEl.textContent = 'Enter a valid amount.'; errEl.classList.remove('hidden'); return;
@@ -1232,8 +1228,9 @@ async function submitWithdraw() {
     errEl.textContent = 'Insufficient balance.'; errEl.classList.remove('hidden'); return;
   }
   if (!account) {
-    errEl.textContent = 'Telebirr account is required.'; errEl.classList.remove('hidden'); return;
+    errEl.textContent = 'Telegram username is required.'; errEl.classList.remove('hidden'); return;
   }
+  if (!account.startsWith('@')) account = '@' + account;
 
   const btn = $('withdraw-submit');
   btn.disabled = true;
@@ -1245,7 +1242,7 @@ async function submitWithdraw() {
     S.wallet.starBalance = data.starBalance;
     updateBalanceUI();
     hide('withdraw-modal');
-    toast(`Withdrawal requested: ${fmtStars(amountStars)}`, 'ok');
+    toast(`Withdrawal requested: ${fmtStars(amountStars)} to ${account}`, 'ok');
   } catch (e) {
     errEl.textContent = e.data?.message || e.message || 'Request failed';
     errEl.classList.remove('hidden');
@@ -2201,7 +2198,7 @@ function renderAdminWithdrawals(rows) {
             <th class="text-left px-3 py-2">User</th>
             <th class="text-left px-3 py-2">Amount</th>
             <th class="text-left px-3 py-2">Method</th>
-            <th class="text-left px-3 py-2">Account</th>
+            <th class="text-left px-3 py-2">Telegram / Account</th>
             <th class="text-left px-3 py-2">Status</th>
             <th class="text-left px-3 py-2">Actions</th>
           </tr>
@@ -2211,7 +2208,7 @@ function renderAdminWithdrawals(rows) {
             <tr class="border-t border-white/5">
               <td class="px-3 py-2 text-xs">${esc((w.user_id || '').slice(0, 8))}…</td>
               <td class="px-3 py-2 font-medium">${fmtStars(w.amount_stars || 0)}</td>
-              <td class="px-3 py-2 text-xs">${esc(w.method || '—')}</td>
+              <td class="px-3 py-2 text-xs">${esc(w.method || 'telegram')}</td>
               <td class="px-3 py-2 text-xs">${esc(w.account || '—')}</td>
               <td class="px-3 py-2 text-xs ${w.status === 'pending' ? 'text-amber-300' : w.status === 'approved' ? 'text-emerald-300' : 'text-red-300'}">${esc(w.status)}</td>
               <td class="px-3 py-2">
