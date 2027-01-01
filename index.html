@@ -562,8 +562,8 @@ function fmtDuration(sec) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 function fmtStars(n) {
-  const v = Math.trunc(Number(n) || 0);
-  return `${v} ⭐`;
+  const v = Math.round((Number(n) || 0) * 100) / 100;
+  return `${Number.isInteger(v) ? v : v.toFixed(2).replace(/0$/, '')} ⭐`;
 }
 function dateLabel(ts) {
   const d = new Date(ts), now = new Date();
