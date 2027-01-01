@@ -139,7 +139,6 @@ function formatBytes(n) {
   return `${(n / 1024 / 1024).toFixed(2)} MB`;
 }
 
-/* ✦ Stars formatting */
 function formatStars(n) {
   const v = Math.trunc(Number(n) || 0);
   return `${v} ⭐`;
@@ -211,9 +210,9 @@ const mem = {
   reports: [],
   blocks: [],
   transactions: [],
-  deposits: [],       // legacy USD deposits (kept for history)
+  deposits: [],
   withdrawals: [],
-  starPayments: new Map(),  // chargeId -> record
+  starPayments: new Map(),
 };
 
 const store = {
@@ -573,7 +572,7 @@ const store = {
       .slice(-limit).reverse();
   },
 
-  /* ---- Legacy deposits (kept for history) ---- */
+  /* ---- Legacy deposits ---- */
   async getDeposit(id) {
     if (!UUID_RE.test(id)) return null;
     if (supabase) {
@@ -608,13 +607,13 @@ const store = {
     return rows.slice(-200).reverse();
   },
 
-  /* ---- Withdrawals (female only) ---- */
+  /* ---- Withdrawals (female only, Telegram username payout) ---- */
   async createWithdrawal({ userId, amountStars, method, account }) {
     const row = {
       user_id: userId,
-      amount_cents: 0,            // legacy column — 0 for Stars era
+      amount_cents: 0,
       amount_stars: amountStars,
-      method: method || 'telebirr',
+      method: method || 'telegram',
       account: account || null,
       status: 'pending',
     };
@@ -969,6 +968,7 @@ async function tgCall(method, body) {
   if (!data.ok) throw Object.assign(new Error(data.description || 'telegram_error'), { data });
   return data.result;
 }
+
 /* ==================================================================== *
  *  AUTO-REGISTER TELEGRAM WEBHOOK ON STARTUP
  * ==================================================================== */
@@ -1010,7 +1010,6 @@ async function registerTelegramWebhook() {
     const result = await tgCall('setWebhook', body);
     console.log(`[tg] webhook registered: ${config.telegramWebhookUrl} → ${result}`);
 
-    /* Optional: verify what Telegram actually stored */
     try {
       const info = await tgCall('getWebhookInfo', {});
       console.log('[tg] webhook info:', {
@@ -1202,7 +1201,6 @@ app.post('/auth/telegram/link', authMiddleware, async (req, res) => {
  *  TELEGRAM WEBHOOK  (Stars invoice flow)
  * ==================================================================== */
 app.post('/telegram/webhook', async (req, res) => {
-  /* Verify Telegram's secret header if configured */
   const secret = req.headers['x-telegram-bot-api-secret-token'] || '';
   if (config.telegramWebhookSecret && secret !== config.telegramWebhookSecret) {
     return res.status(401).json({ error: 'unauthorized' });
@@ -1260,8 +1258,8 @@ app.post('/telegram/webhook', async (req, res) => {
     const sp = msg?.successful_payment;
     if (sp) {
       const chargeId = sp.telegram_payment_charge_id;
-      const amount = sp.total_amount;               // Stars, integer
-      const payload = sp.invoice_payload || '';     // "veil:<userId>:<orderId>"
+      const amount = sp.total_amount;
+      const payload = sp.invoice_payload || '';
 
       const m = /^veil:([0-9a-f-]{36}):(.+)$/i.exec(payload);
       if (!m) {
@@ -1270,7 +1268,6 @@ app.post('/telegram/webhook', async (req, res) => {
       }
       const [, veilUserId] = m;
 
-      /* Idempotency — first insert returns true */
       const inserted = await store.recordStarPayment(chargeId, veilUserId, amount, payload);
       if (!inserted) {
         console.log('[tg payment] duplicate charge ignored', chargeId);
@@ -1301,11 +1298,9 @@ app.post('/telegram/webhook', async (req, res) => {
       return res.json({ ok: true });
     }
 
-    /* ---- Anything else: just ack ---- */
     res.json({ ok: true });
   } catch (e) {
     console.error('[telegram/webhook]', e);
-    /* Return 500 so Telegram retries important updates */
     res.status(500).json({ error: 'server_error' });
   }
 });
@@ -1380,7 +1375,7 @@ app.post('/wallet/stars/invoice', authMiddleware, async (req, res) => {
       title: 'Veil Stars',
       description: `Top up ${amountStars} Stars for Veil. All sales final.`,
       payload,
-      provider_token: '',          // ← REQUIRED for Telegram Stars (XTR)
+      provider_token: '',
       currency: 'XTR',
       prices: [{ label: 'Veil Stars', amount: amountStars }],
     });
@@ -1392,7 +1387,7 @@ app.post('/wallet/stars/invoice', authMiddleware, async (req, res) => {
   }
 });
 
-/* ---- Withdrawals (female only) ---- */
+/* ---- Withdrawals (female only, Telegram username payout) ---- */
 app.post('/wallet/withdraw', authMiddleware, async (req, res) => {
   try {
     if (req.user.gender !== 'female') {
@@ -1419,11 +1414,12 @@ app.post('/wallet/withdraw', authMiddleware, async (req, res) => {
       });
     }
 
-    const method = String(req.body?.method || 'telebirr').slice(0, 32);
-    const account = cleanText(req.body?.account, 120);
+    const method = String(req.body?.method || 'telegram').slice(0, 32);
+    let account = cleanText(req.body?.account, 120);
     if (!account) {
-      return res.status(400).json({ error: 'invalid_account', message: 'Payout account is required.' });
+      return res.status(400).json({ error: 'invalid_account', message: 'Telegram username is required.' });
     }
+    if (!account.startsWith('@')) account = '@' + account;
 
     const debit = await store.withdrawStars(req.user.id, amountStars);
     if (!debit.ok) {
@@ -1615,7 +1611,7 @@ app.post('/admin/users/:id/credit', adminAuth, async (req, res) => {
   }
 });
 
-/* ---- Stars payments (new flow) ---- */
+/* ---- Stars payments ---- */
 app.get('/admin/star-payments', adminAuth, async (req, res) => {
   try {
     const limit = Math.min(500, Math.max(1, num(req.query.limit, 200)));
@@ -1627,7 +1623,7 @@ app.get('/admin/star-payments', adminAuth, async (req, res) => {
   }
 });
 
-/* ---- Legacy deposits (history only — no new records) ---- */
+/* ---- Legacy deposits ---- */
 app.get('/admin/deposits', adminAuth, async (req, res) => {
   try {
     const status = req.query.status ? String(req.query.status) : undefined;
@@ -1643,7 +1639,7 @@ app.get('/admin/deposits', adminAuth, async (req, res) => {
 async function settleWithdrawal(id, decision, decidedBy) {
   const w = await store.getWithdrawal(id);
   if (!w) return null;
-  if (w.status !== 'pending') return w;                 // idempotent
+  if (w.status !== 'pending') return w;
   const updated = await store.decideWithdrawal(id, decision, decidedBy);
 
   if (decision === 'rejected') {
@@ -1754,7 +1750,6 @@ io.on('connection', (socket) => {
 
   socket.join(`user:${userId}`);
 
-  /* Single active session per account */
   const existing = live.socketsByUser.get(userId);
   if (existing && existing.id !== socket.id) {
     existing.emit('session:replaced');
@@ -1787,7 +1782,6 @@ io.on('connection', (socket) => {
     telegramLinked: !!user.telegram_user_id,
   });
 
-  /* Resume an active chat after reconnect */
   const activeChatId = live.activeChatByUser.get(userId);
   if (activeChatId) {
     const chat = live.chats.get(activeChatId);
@@ -1853,7 +1847,6 @@ io.on('connection', (socket) => {
     let meta = null;
     let parsedForAttachment = null;
 
-    /* ---- Validate content FIRST (so failed validation never charges) ---- */
     if (type === 'text') {
       if (!socket.data.buckets.message.take()) return appError(socket, 'rate_limited');
       text = cleanText(payload?.text);
@@ -1900,8 +1893,8 @@ io.on('connection', (socket) => {
     }
 
     /* ---- Charge sender ----
-       ✦ FEMALE: text, image, file, audio are ALL FREE (0 Stars).
-       ✦ MALE: text costs messageCostStars; image/file/audio cost attachmentCostStars. */
+       FEMALE: all free (0 Stars).
+       MALE: text = messageCostStars; image/file/audio = attachmentCostStars. */
     const costStars = user.gender === 'female'
       ? 0
       : (type === 'text' ? config.messageCostStars : config.attachmentCostStars);
@@ -1920,7 +1913,6 @@ io.on('connection', (socket) => {
       });
     }
 
-    /* ---- Resolve reply target ---- */
     let replySnapshot = null;
     if (payload?.replyTo) {
       const orig = chat.messages.find((m) => m.id === payload.replyTo);
@@ -1937,7 +1929,6 @@ io.on('connection', (socket) => {
       }
     }
 
-    /* ---- Store message ---- */
     const msg = {
       id: randomUUID(),
       chatId: chat.chatId,
@@ -1960,7 +1951,6 @@ io.on('connection', (socket) => {
     chat.lastActivity = Date.now();
     if (parsedForAttachment) chat.totalAttachmentBytes += parsedForAttachment.size;
 
-    /* ---- Ledger row for sender ---- */
     if (costStars > 0) {
       store.insertTransaction({
         user_id: userId,
@@ -1972,7 +1962,8 @@ io.on('connection', (socket) => {
       }).catch(() => {});
     }
 
-    /* ---- Female earning: 50% of EVERY male message charge ---- */
+    /* ---- FEMALE SHARE (text, image, file, audio) ----
+       FIX: ensure at least 1 Star share when male pays and sharePct > 0 */
     if (
       user.gender === 'male' &&
       config.femaleMessageSharePct > 0 &&
@@ -1980,35 +1971,36 @@ io.on('connection', (socket) => {
     ) {
       const female = chat.members.find((m) => m.id !== userId && m.gender === 'female');
       if (female) {
-        const shareStars = Math.floor((costStars * config.femaleMessageSharePct) / 100);
-        if (shareStars > 0) {
-          const credit = await store.creditStars(female.id, shareStars);
-          if (credit.ok) {
-            store.insertTransaction({
-              user_id: female.id,
-              kind: 'earning',
-              amount_cents: 0,
-              amount_stars: shareStars,
-              ref: msg.id,
-              meta: {
-                chatId: chat.chatId,
-                fromUserId: userId,
-                msgType: type,
-                sharePct: config.femaleMessageSharePct,
-              },
-            }).catch(() => {});
+        const rawShare = (costStars * config.femaleMessageSharePct) / 100;
+        const shareStars = Math.max(1, Math.round(rawShare));
 
-            emitToUser(female.id, 'wallet:update', {
-              starBalance: credit.balance,
-              deltaStars: shareStars,
-              reason: 'female_earning',
-            });
-          }
+        const credit = await store.creditStars(female.id, shareStars);
+        if (credit.ok) {
+          store.insertTransaction({
+            user_id: female.id,
+            kind: 'earning',
+            amount_cents: 0,
+            amount_stars: shareStars,
+            ref: msg.id,
+            meta: {
+              chatId: chat.chatId,
+              fromUserId: userId,
+              msgType: type,
+              sharePct: config.femaleMessageSharePct,
+            },
+          }).catch(() => {});
+
+          emitToUser(female.id, 'wallet:update', {
+            starBalance: credit.balance,
+            deltaStars: shareStars,
+            reason: 'female_earning',
+          });
+        } else {
+          console.error('[female share] creditStars failed for', female.id, shareStars);
         }
       }
     }
 
-    /* ---- Ack + fanout ---- */
     socket.emit('msg:ack', {
       chatId: chat.chatId,
       clientId,
@@ -2021,7 +2013,6 @@ io.on('connection', (socket) => {
       emitToUser(m.id, 'chat:message', serializeMessage(msg, m.id, chat));
     }
 
-    /* ---- Delivery receipt ---- */
     const other = chat.members.find((m) => m.id !== userId);
     if (other && isOnline(other.id)) {
       msg.deliveredTo.add(other.id);
@@ -2236,8 +2227,8 @@ httpServer.listen(config.port, async () => {
   console.log(`[veil] listening on http://localhost:${config.port}`);
   console.log(`[veil] database: ${dbEnabled ? 'supabase' : 'in-memory (dev only)'}`);
   console.log(`[veil] FEMALE: text/image/file/audio FREE · MALE: text ${formatStars(config.messageCostStars)}, attachments ${formatStars(config.attachmentCostStars)}`);
-  console.log(`[veil] female share of male charges: ${config.femaleMessageSharePct}%`);
-  console.log(`[veil] withdrawals: FEMALE ONLY · min ${formatStars(config.withdrawMinStars)} · max ${formatStars(config.withdrawMaxStars)}`);
+  console.log(`[veil] female share of male charges: ${config.femaleMessageSharePct}% (min 1 Star)`);
+  console.log(`[veil] withdrawals: FEMALE ONLY via Telegram username · min ${formatStars(config.withdrawMinStars)} · max ${formatStars(config.withdrawMaxStars)}`);
   console.log(`[veil] deposit range: ${formatStars(config.depositMinStars)} – ${formatStars(config.depositMaxStars)} via Telegram Stars`);
   console.log(`[veil] telegram bot: ${config.telegramBotToken ? (config.telegramBotUsername || 'configured') : 'NOT CONFIGURED'}`);
   console.log(`[veil] webhook secret: ${config.telegramWebhookSecret ? 'set' : 'NOT SET (webhook unauthenticated)'}`);
@@ -2250,7 +2241,6 @@ httpServer.listen(config.port, async () => {
     console.warn('[veil] ⚠  TELEGRAM_BOT_USERNAME is missing — /auth/telegram/link will fail until set.');
   }
 
-  /* Auto-register Telegram webhook */
   await registerTelegramWebhook();
 });
 
