@@ -35,9 +35,9 @@ const config = {
   maxChatAttachmentBytes: num(process.env.MAX_CHAT_ATTACHMENT_BYTES, 30 * 1024 * 1024),
   maxHttpBufferSize:      num(process.env.MAX_HTTP_BUFFER_SIZE, 1e7),
 
-  /* Wallet — integer Stars, never below 1 so male can never send for free */
+  /* Wallet — integer Stars charged to males */
   messageCostStars:    Math.max(1, Math.round(num(process.env.MESSAGE_COST_STARS, 1))),
-  attachmentCostStars: Math.max(1, Math.round(num(process.env.ATTACHMENT_COST_STARS, 1))),
+  attachmentCostStars: Math.max(1, Math.round(num(process.env.ATTACHMENT_COST_STARS, 3))),
   depositMinStars:     num(process.env.DEPOSIT_MIN_STARS, 10),
   depositMaxStars:     num(process.env.DEPOSIT_MAX_STARS, 10000),
   signupBonusStars:    num(process.env.SIGNUP_BONUS_STARS, 0),
@@ -139,9 +139,14 @@ function formatBytes(n) {
   return `${(n / 1024 / 1024).toFixed(2)} MB`;
 }
 
+/* ✦ Stars formatting — supports decimals (0.5, 1.5) */
 function formatStars(n) {
-  const v = Math.trunc(Number(n) || 0);
-  return `${v} ⭐`;
+  const v = Math.round((Number(n) || 0) * 100) / 100;
+  return `${Number.isInteger(v) ? v : String(v)} ⭐`;
+}
+
+function roundStars(n) {
+  return Math.round((Number(n) || 0) * 100) / 100;
 }
 
 /* ---- Attachment helpers ---- */
@@ -447,62 +452,67 @@ const store = {
     return { totalMale, totalFemale, suspended };
   },
 
-  /* ---- Stars wallet ---- */
+  /* ---- Stars wallet (supports 2-decimal fractional Stars for female shares) ---- */
   async spendStars(userId, stars) {
-    if (!Number.isInteger(stars) || stars <= 0) return { ok: false, balance: 0 };
+    const amount = roundStars(stars);
+    if (!Number.isFinite(amount) || amount <= 0) return { ok: false, balance: 0 };
     if (supabase) {
       const { data, error } = await supabase.rpc('spend_stars', {
-        p_user_id: userId, p_amount: stars,
+        p_user_id: userId, p_amount: amount,
       });
       if (error) { console.error('[spendStars]', error); return { ok: false, balance: 0 }; }
       if (!data || !data.length) {
         const u = await this.getUserById(userId);
-        return { ok: false, balance: u?.star_balance || 0 };
+        return { ok: false, balance: roundStars(u?.star_balance || 0) };
       }
-      return { ok: true, balance: data[0].new_balance };
+      return { ok: true, balance: roundStars(data[0].new_balance) };
     }
     const u = mem.users.get(userId);
-    if (!u || (u.star_balance || 0) < stars) {
-      return { ok: false, balance: u?.star_balance || 0 };
+    const bal = roundStars(u?.star_balance || 0);
+    if (!u || bal < amount) {
+      return { ok: false, balance: bal };
     }
-    u.star_balance -= stars;
-    u.total_spent_stars = (u.total_spent_stars || 0) + stars;
+    u.star_balance = roundStars(bal - amount);
+    u.total_spent_stars = roundStars((u.total_spent_stars || 0) + amount);
     return { ok: true, balance: u.star_balance };
   },
 
   async creditStars(userId, stars) {
-    if (!Number.isInteger(stars) || stars <= 0) return { ok: false, balance: 0 };
+    const amount = roundStars(stars);
+    if (!Number.isFinite(amount) || amount <= 0) return { ok: false, balance: 0 };
     if (supabase) {
       const { data, error } = await supabase.rpc('credit_stars', {
-        p_user_id: userId, p_amount: stars,
+        p_user_id: userId, p_amount: amount,
       });
       if (error) { console.error('[creditStars]', error); return { ok: false, balance: 0 }; }
-      return { ok: true, balance: data?.[0]?.new_balance ?? 0 };
+      return { ok: true, balance: roundStars(data?.[0]?.new_balance ?? 0) };
     }
     const u = mem.users.get(userId);
     if (!u) return { ok: false, balance: 0 };
-    u.star_balance = (u.star_balance || 0) + stars;
+    u.star_balance = roundStars((u.star_balance || 0) + amount);
     return { ok: true, balance: u.star_balance };
   },
 
   async withdrawStars(userId, stars) {
-    if (!Number.isInteger(stars) || stars <= 0) return { ok: false, balance: 0 };
+    const amount = roundStars(stars);
+    if (!Number.isFinite(amount) || amount <= 0) return { ok: false, balance: 0 };
     if (supabase) {
       const { data, error } = await supabase.rpc('withdraw_stars', {
-        p_user_id: userId, p_amount: stars,
+        p_user_id: userId, p_amount: amount,
       });
       if (error) { console.error('[withdrawStars]', error); return { ok: false, balance: 0 }; }
       if (!data || !data.length) {
         const u = await this.getUserById(userId);
-        return { ok: false, balance: u?.star_balance || 0 };
+        return { ok: false, balance: roundStars(u?.star_balance || 0) };
       }
-      return { ok: true, balance: data[0].new_balance };
+      return { ok: true, balance: roundStars(data[0].new_balance) };
     }
     const u = mem.users.get(userId);
-    if (!u || (u.star_balance || 0) < stars) {
-      return { ok: false, balance: u?.star_balance || 0 };
+    const bal = roundStars(u?.star_balance || 0);
+    if (!u || bal < amount) {
+      return { ok: false, balance: bal };
     }
-    u.star_balance -= stars;
+    u.star_balance = roundStars(bal - amount);
     return { ok: true, balance: u.star_balance };
   },
 
@@ -510,11 +520,11 @@ const store = {
     if (supabase) {
       const { data, error } = await supabase.from('users').select('star_balance');
       if (error) return 0;
-      return (data || []).reduce((s, r) => s + (r.star_balance || 0), 0);
+      return roundStars((data || []).reduce((s, r) => s + Number(r.star_balance || 0), 0));
     }
     let sum = 0;
-    for (const u of mem.users.values()) sum += (u.star_balance || 0);
-    return sum;
+    for (const u of mem.users.values()) sum += Number(u.star_balance || 0);
+    return roundStars(sum);
   },
 
   async recordStarPayment(chargeId, userId, amount, payload) {
@@ -572,7 +582,7 @@ const store = {
       .slice(-limit).reverse();
   },
 
-  /* ---- Legacy deposits ---- */
+  /* ---- Legacy deposits (kept for history) ---- */
   async getDeposit(id) {
     if (!UUID_RE.test(id)) return null;
     if (supabase) {
@@ -607,13 +617,13 @@ const store = {
     return rows.slice(-200).reverse();
   },
 
-  /* ---- Withdrawals (female only, Telegram username payout) ---- */
+  /* ---- Withdrawals (female only) ---- */
   async createWithdrawal({ userId, amountStars, method, account }) {
     const row = {
       user_id: userId,
       amount_cents: 0,
-      amount_stars: amountStars,
-      method: method || 'telegram',
+      amount_stars: roundStars(amountStars),
+      method: method || 'telebirr',
       account: account || null,
       status: 'pending',
     };
@@ -903,7 +913,7 @@ function publicUser(u) {
     avatarColor: u.avatar_color,
     avatarEmoji: u.avatar_emoji,
     matchGender: u.gender === 'male' ? 'female' : 'male',
-    starBalance: u.star_balance || 0,
+    starBalance: roundStars(u.star_balance || 0),
     canWithdraw: u.gender === 'female',
     telegramLinked: !!u.telegram_user_id,
   };
@@ -1258,8 +1268,8 @@ app.post('/telegram/webhook', async (req, res) => {
     const sp = msg?.successful_payment;
     if (sp) {
       const chargeId = sp.telegram_payment_charge_id;
-      const amount = sp.total_amount;
-      const payload = sp.invoice_payload || '';
+      const amount = Number(sp.total_amount); // Stars, integer from Telegram
+      const payload = sp.invoice_payload || ''; // "veil:<userId>:<orderId>"
 
       const m = /^veil:([0-9a-f-]{36}):(.+)$/i.exec(payload);
       if (!m) {
@@ -1312,8 +1322,8 @@ app.get('/wallet/me', authMiddleware, async (req, res) => {
   try {
     const u = await store.getUserById(req.user.id);
     res.json({
-      starBalance: u.star_balance || 0,
-      totalSpentStars: u.total_spent_stars || 0,
+      starBalance: roundStars(u.star_balance || 0),
+      totalSpentStars: roundStars(u.total_spent_stars || 0),
       messageCostStars: config.messageCostStars,
       attachmentCostStars: config.attachmentCostStars,
       depositMinStars: config.depositMinStars,
@@ -1387,7 +1397,7 @@ app.post('/wallet/stars/invoice', authMiddleware, async (req, res) => {
   }
 });
 
-/* ---- Withdrawals (female only, Telegram username payout) ---- */
+/* ---- Withdrawals (female only) ---- */
 app.post('/wallet/withdraw', authMiddleware, async (req, res) => {
   try {
     if (req.user.gender !== 'female') {
@@ -1402,9 +1412,9 @@ app.post('/wallet/withdraw', authMiddleware, async (req, res) => {
       return res.status(429).json({ error: 'rate_limited', message: 'Too many withdrawal requests.' });
     }
 
-    const amountStars = Math.trunc(Number(req.body?.amountStars));
+    const amountStars = roundStars(req.body?.amountStars);
     if (
-      !Number.isInteger(amountStars) ||
+      !Number.isFinite(amountStars) ||
       amountStars < config.withdrawMinStars ||
       amountStars > config.withdrawMaxStars
     ) {
@@ -1414,12 +1424,11 @@ app.post('/wallet/withdraw', authMiddleware, async (req, res) => {
       });
     }
 
-    const method = String(req.body?.method || 'telegram').slice(0, 32);
-    let account = cleanText(req.body?.account, 120);
+    const method = String(req.body?.method || 'telebirr').slice(0, 32);
+    const account = cleanText(req.body?.account, 120);
     if (!account) {
-      return res.status(400).json({ error: 'invalid_account', message: 'Telegram username is required.' });
+      return res.status(400).json({ error: 'invalid_account', message: 'Payout account is required.' });
     }
-    if (!account.startsWith('@')) account = '@' + account;
 
     const debit = await store.withdrawStars(req.user.id, amountStars);
     if (!debit.ok) {
@@ -1592,8 +1601,8 @@ app.post('/admin/users/:id/suspend', adminAuth, async (req, res) => {
 
 app.post('/admin/users/:id/credit', adminAuth, async (req, res) => {
   try {
-    const amountStars = Math.trunc(Number(req.body?.amountStars));
-    if (!Number.isInteger(amountStars) || amountStars <= 0 || amountStars > 1_000_000) {
+    const amountStars = roundStars(req.body?.amountStars);
+    if (!Number.isFinite(amountStars) || amountStars <= 0 || amountStars > 1_000_000) {
       return res.status(400).json({ error: 'invalid_amount' });
     }
     const { balance } = await store.creditStars(req.params.id, amountStars);
@@ -1623,7 +1632,7 @@ app.get('/admin/star-payments', adminAuth, async (req, res) => {
   }
 });
 
-/* ---- Legacy deposits ---- */
+/* ---- Legacy deposits (history only) ---- */
 app.get('/admin/deposits', adminAuth, async (req, res) => {
   try {
     const status = req.query.status ? String(req.query.status) : undefined;
@@ -1643,7 +1652,7 @@ async function settleWithdrawal(id, decision, decidedBy) {
   const updated = await store.decideWithdrawal(id, decision, decidedBy);
 
   if (decision === 'rejected') {
-    const starsToRefund = w.amount_stars || 0;
+    const starsToRefund = roundStars(w.amount_stars || 0);
     if (starsToRefund > 0) {
       const { balance } = await store.creditStars(w.user_id, starsToRefund);
       await store.insertTransaction({
@@ -1662,7 +1671,7 @@ async function settleWithdrawal(id, decision, decidedBy) {
     }
   } else {
     emitToUser(w.user_id, 'withdrawal:update', {
-      id: w.id, status: 'approved', amountStars: w.amount_stars || 0,
+      id: w.id, status: 'approved', amountStars: roundStars(w.amount_stars || 0),
     });
   }
   return updated;
@@ -1770,7 +1779,7 @@ io.on('connection', (socket) => {
     matchGender: user.gender === 'male' ? 'female' : 'male',
     avatarColor: user.avatar_color,
     avatarEmoji: user.avatar_emoji,
-    starBalance: user.star_balance || 0,
+    starBalance: roundStars(user.star_balance || 0),
     messageCostStars: config.messageCostStars,
     attachmentCostStars: config.attachmentCostStars,
     depositMinStars: config.depositMinStars,
@@ -1847,6 +1856,7 @@ io.on('connection', (socket) => {
     let meta = null;
     let parsedForAttachment = null;
 
+    /* ---- Validate content FIRST ---- */
     if (type === 'text') {
       if (!socket.data.buckets.message.take()) return appError(socket, 'rate_limited');
       text = cleanText(payload?.text);
@@ -1893,8 +1903,8 @@ io.on('connection', (socket) => {
     }
 
     /* ---- Charge sender ----
-       FEMALE: all free (0 Stars).
-       MALE: text = messageCostStars; image/file/audio = attachmentCostStars. */
+       ✦ FEMALE: free
+       ✦ MALE: text = messageCostStars (1), attachment/file/image/audio = attachmentCostStars (3) */
     const costStars = user.gender === 'female'
       ? 0
       : (type === 'text' ? config.messageCostStars : config.attachmentCostStars);
@@ -1913,6 +1923,7 @@ io.on('connection', (socket) => {
       });
     }
 
+    /* ---- Resolve reply target ---- */
     let replySnapshot = null;
     if (payload?.replyTo) {
       const orig = chat.messages.find((m) => m.id === payload.replyTo);
@@ -1929,6 +1940,7 @@ io.on('connection', (socket) => {
       }
     }
 
+    /* ---- Store message ---- */
     const msg = {
       id: randomUUID(),
       chatId: chat.chatId,
@@ -1951,6 +1963,7 @@ io.on('connection', (socket) => {
     chat.lastActivity = Date.now();
     if (parsedForAttachment) chat.totalAttachmentBytes += parsedForAttachment.size;
 
+    /* ---- Ledger row for sender ---- */
     if (costStars > 0) {
       store.insertTransaction({
         user_id: userId,
@@ -1962,8 +1975,9 @@ io.on('connection', (socket) => {
       }).catch(() => {});
     }
 
-    /* ---- FEMALE SHARE (text, image, file, audio) ----
-       FIX: ensure at least 1 Star share when male pays and sharePct > 0 */
+    /* ---- ✦ Female earning: 50% of EVERY male message charge
+            text 1 ⭐ => 0.5 ⭐
+            file/image/audio 3 ⭐ => 1.5 ⭐ ---- */
     if (
       user.gender === 'male' &&
       config.femaleMessageSharePct > 0 &&
@@ -1971,36 +1985,35 @@ io.on('connection', (socket) => {
     ) {
       const female = chat.members.find((m) => m.id !== userId && m.gender === 'female');
       if (female) {
-        const rawShare = (costStars * config.femaleMessageSharePct) / 100;
-        const shareStars = Math.max(1, Math.round(rawShare));
+        const shareStars = roundStars((costStars * config.femaleMessageSharePct) / 100);
+        if (shareStars > 0) {
+          const credit = await store.creditStars(female.id, shareStars);
+          if (credit.ok) {
+            store.insertTransaction({
+              user_id: female.id,
+              kind: 'earning',
+              amount_cents: 0,
+              amount_stars: shareStars,
+              ref: msg.id,
+              meta: {
+                chatId: chat.chatId,
+                fromUserId: userId,
+                msgType: type,
+                sharePct: config.femaleMessageSharePct,
+              },
+            }).catch(() => {});
 
-        const credit = await store.creditStars(female.id, shareStars);
-        if (credit.ok) {
-          store.insertTransaction({
-            user_id: female.id,
-            kind: 'earning',
-            amount_cents: 0,
-            amount_stars: shareStars,
-            ref: msg.id,
-            meta: {
-              chatId: chat.chatId,
-              fromUserId: userId,
-              msgType: type,
-              sharePct: config.femaleMessageSharePct,
-            },
-          }).catch(() => {});
-
-          emitToUser(female.id, 'wallet:update', {
-            starBalance: credit.balance,
-            deltaStars: shareStars,
-            reason: 'female_earning',
-          });
-        } else {
-          console.error('[female share] creditStars failed for', female.id, shareStars);
+            emitToUser(female.id, 'wallet:update', {
+              starBalance: credit.balance,
+              deltaStars: shareStars,
+              reason: 'female_earning',
+            });
+          }
         }
       }
     }
 
+    /* ---- Ack + fanout ---- */
     socket.emit('msg:ack', {
       chatId: chat.chatId,
       clientId,
@@ -2013,6 +2026,7 @@ io.on('connection', (socket) => {
       emitToUser(m.id, 'chat:message', serializeMessage(msg, m.id, chat));
     }
 
+    /* ---- Delivery receipt ---- */
     const other = chat.members.find((m) => m.id !== userId);
     if (other && isOnline(other.id)) {
       msg.deliveredTo.add(other.id);
@@ -2227,8 +2241,8 @@ httpServer.listen(config.port, async () => {
   console.log(`[veil] listening on http://localhost:${config.port}`);
   console.log(`[veil] database: ${dbEnabled ? 'supabase' : 'in-memory (dev only)'}`);
   console.log(`[veil] FEMALE: text/image/file/audio FREE · MALE: text ${formatStars(config.messageCostStars)}, attachments ${formatStars(config.attachmentCostStars)}`);
-  console.log(`[veil] female share of male charges: ${config.femaleMessageSharePct}% (min 1 Star)`);
-  console.log(`[veil] withdrawals: FEMALE ONLY via Telegram username · min ${formatStars(config.withdrawMinStars)} · max ${formatStars(config.withdrawMaxStars)}`);
+  console.log(`[veil] female share of male charges: ${config.femaleMessageSharePct}%`);
+  console.log(`[veil] withdrawals: FEMALE ONLY · min ${formatStars(config.withdrawMinStars)} · max ${formatStars(config.withdrawMaxStars)}`);
   console.log(`[veil] deposit range: ${formatStars(config.depositMinStars)} – ${formatStars(config.depositMaxStars)} via Telegram Stars`);
   console.log(`[veil] telegram bot: ${config.telegramBotToken ? (config.telegramBotUsername || 'configured') : 'NOT CONFIGURED'}`);
   console.log(`[veil] webhook secret: ${config.telegramWebhookSecret ? 'set' : 'NOT SET (webhook unauthenticated)'}`);
