@@ -246,7 +246,7 @@
           <div class="text-xs text-slate-400">Wallet balance</div>
           <div class="text-2xl font-semibold mt-1" id="dash-balance">0 ⭐</div>
           <div class="text-[11px] text-slate-500 mt-1">
-            Text: <span id="dash-cost-text">1 ⭐</span> · Attachments: <span id="dash-cost-attach">1 ⭐</span>
+            Text: <span id="dash-cost-text">1 ⭐</span> · Attachments: <span id="dash-cost-attach">3 ⭐</span>
           </div>
         </div>
         <button id="btn-deposit" class="btn-primary !px-4 !py-2 text-sm flex-shrink-0">Top up</button>
@@ -260,7 +260,7 @@
           <div class="text-xs text-slate-400">Earnings from messages</div>
           <div class="text-2xl font-semibold mt-1 text-pink-300" id="dash-earned-total">0 ⭐</div>
           <div class="text-[11px] text-slate-500 mt-1">
-            You earn <span id="dash-share-pct" class="text-pink-300 font-medium">50% (min 1 ⭐)</span>
+            You earn <span id="dash-share-pct" class="text-pink-300 font-medium">50%</span>
             of every male text, image, file &amp; voice.
           </div>
         </div>
@@ -454,8 +454,6 @@
 </div>
 
 <script>
-
-
 /* ==================================================================== *
  *  CONFIG
  * ==================================================================== */
@@ -499,7 +497,7 @@ const S = {
   wallet: {
     starBalance: 0,
     messageCostStars: 1,
-    attachmentCostStars: 1,
+    attachmentCostStars: 3,
     depositMinStars: 10,
     depositMaxStars: 10000,
     canWithdraw: false,
@@ -522,25 +520,7 @@ let unreadCount = 0;
 /* ==================================================================== *
  *  SETTINGS
  * ==================================================================== */
-async function refreshWalletFromServer() {
-  if (!S.token || !S.user) return;
-  try {
-    const me = await apiFetch('/wallet/me');
-    if (typeof me.starBalance === 'number' && me.starBalance !== S.wallet.starBalance) {
-      S.wallet.starBalance = me.starBalance;
-      S.wallet.telegramLinked = !!me.telegramLinked;
-      updateBalanceUI();
-    }
-  } catch {}
-}
-
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') refreshWalletFromServer();
-});
-
-window.addEventListener('focus', refreshWalletFromServer);
-setInterval(refreshWalletFromServer, 30_000);
-  function loadSettings() {
+function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     const defaults = { sound: true, notifications: true, privacyBlur: true };
@@ -583,7 +563,8 @@ function fmtDuration(sec) {
 }
 function fmtStars(n) {
   const v = Math.round((Number(n) || 0) * 100) / 100;
-  return `${Number.isInteger(v) ? v : v.toFixed(2).replace(/0$/, '')} ⭐`;
+  if (Number.isInteger(v)) return `${v} ⭐`;
+  return `${v.toFixed(2).replace(/0$/, '')} ⭐`;
 }
 function dateLabel(ts) {
   const d = new Date(ts), now = new Date();
@@ -622,6 +603,52 @@ async function apiFetch(path, opts = {}) {
   }
   return data;
 }
+
+/* ✦ Sync wallet + config from server (so manual DB edits show up in UI) */
+async function refreshWalletFromServer() {
+  if (!S.token || !S.user) return;
+  try {
+    const me = await apiFetch('/wallet/me');
+    let changed = false;
+
+    if (typeof me.starBalance === 'number' && me.starBalance !== S.wallet.starBalance) {
+      S.wallet.starBalance = me.starBalance;
+      changed = true;
+    }
+    if (typeof me.messageCostStars === 'number' && me.messageCostStars !== S.wallet.messageCostStars) {
+      S.wallet.messageCostStars = me.messageCostStars;
+      changed = true;
+    }
+    if (typeof me.attachmentCostStars === 'number' && me.attachmentCostStars !== S.wallet.attachmentCostStars) {
+      S.wallet.attachmentCostStars = me.attachmentCostStars;
+      changed = true;
+    }
+    if (typeof me.depositMinStars === 'number') S.wallet.depositMinStars = me.depositMinStars;
+    if (typeof me.depositMaxStars === 'number') S.wallet.depositMaxStars = me.depositMaxStars;
+    if (typeof me.withdrawMinStars === 'number') S.wallet.withdrawMinStars = me.withdrawMinStars;
+    if (typeof me.withdrawMaxStars === 'number') S.wallet.withdrawMaxStars = me.withdrawMaxStars;
+    if (typeof me.femaleMessageSharePct === 'number' && me.femaleMessageSharePct !== S.wallet.femaleMessageSharePct) {
+      S.wallet.femaleMessageSharePct = me.femaleMessageSharePct;
+      changed = true;
+    }
+    const linked = !!me.telegramLinked;
+    if (linked !== S.wallet.telegramLinked) {
+      S.wallet.telegramLinked = linked;
+      changed = true;
+    }
+
+    if (changed) updateBalanceUI();
+  } catch {}
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    clearUnread();
+    refreshWalletFromServer();
+  }
+});
+window.addEventListener('focus', refreshWalletFromServer);
+setInterval(refreshWalletFromServer, 30_000);
 
 /* ==================================================================== *
  *  TELEGRAM MINI APP HELPERS
@@ -689,9 +716,6 @@ function updateTitle() {
 }
 function bumpUnread() { unreadCount++; updateTitle(); }
 function clearUnread() { if (unreadCount === 0) return; unreadCount = 0; updateTitle(); }
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') clearUnread();
-});
 
 /* ==================================================================== *
  *  SOUND
@@ -849,7 +873,7 @@ function refreshGenderUI() {
   const sharePctEl = $('dash-share-pct');
   if (sharePctEl) {
     const pct = Number(S.wallet.femaleMessageSharePct || 50);
-    sharePctEl.textContent = `${pct}% (min 1 ⭐)`;
+    sharePctEl.textContent = `${pct}%`;
   }
 
   /* Dashboard cost line */
@@ -1126,6 +1150,7 @@ function openDepositModal() {
             tg.openInvoice(url, (status) => {
               if (status === 'paid') {
                 toast('Payment complete — your balance will update shortly.', 'ok');
+                refreshWalletFromServer();
               } else if (status === 'failed') {
                 toast('Payment failed.', 'err');
               } else if (status === 'cancelled') {
@@ -1161,14 +1186,7 @@ function openDepositModal() {
         if (confirmBtn) {
           confirmBtn.textContent = 'Refresh balance';
           confirmBtn.onclick = async () => {
-            try {
-              const me = await apiFetch('/wallet/me');
-              if (typeof me.starBalance === 'number') {
-                S.wallet.starBalance = me.starBalance;
-                S.wallet.telegramLinked = !!me.telegramLinked;
-                updateBalanceUI();
-              }
-            } catch {}
+            await refreshWalletFromServer();
             hide('modal');
           };
         }
@@ -1862,6 +1880,7 @@ function connectSocket() {
   socket.on('connect', () => {
     S.connected = true; S.ready = false;
     renderDashboard();
+    refreshWalletFromServer();
   });
   socket.on('disconnect', () => {
     S.connected = false; S.ready = false;
@@ -2385,6 +2404,7 @@ async function toggleSuspend(id, current) {
       S.wallet.telegramLinked = !!data.user.telegramLinked;
       connectSocket();
       render();
+      refreshWalletFromServer();
       return;
     } catch {
       localStorage.removeItem(TOKEN_KEY);
