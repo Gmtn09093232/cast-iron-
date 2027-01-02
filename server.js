@@ -460,9 +460,13 @@ const store = {
       const { data, error } = await supabase.rpc('spend_stars', {
         p_user_id: userId, p_amount: amount,
       });
-      if (error) { console.error('[spendStars]', error); return { ok: false, balance: 0 }; }
+      if (error) {
+        console.error('[spendStars] RPC error:', error);
+        const u = await this.getUserById(userId).catch(() => null);
+        return { ok: false, balance: roundStars(u?.star_balance || 0) };
+      }
       if (!data || !data.length) {
-        const u = await this.getUserById(userId);
+        const u = await this.getUserById(userId).catch(() => null);
         return { ok: false, balance: roundStars(u?.star_balance || 0) };
       }
       return { ok: true, balance: roundStars(data[0].new_balance) };
@@ -484,7 +488,11 @@ const store = {
       const { data, error } = await supabase.rpc('credit_stars', {
         p_user_id: userId, p_amount: amount,
       });
-      if (error) { console.error('[creditStars]', error); return { ok: false, balance: 0 }; }
+      if (error) {
+        console.error('[creditStars] RPC error:', error);
+        const u = await this.getUserById(userId).catch(() => null);
+        return { ok: false, balance: roundStars(u?.star_balance || 0) };
+      }
       return { ok: true, balance: roundStars(data?.[0]?.new_balance ?? 0) };
     }
     const u = mem.users.get(userId);
@@ -500,9 +508,13 @@ const store = {
       const { data, error } = await supabase.rpc('withdraw_stars', {
         p_user_id: userId, p_amount: amount,
       });
-      if (error) { console.error('[withdrawStars]', error); return { ok: false, balance: 0 }; }
+      if (error) {
+        console.error('[withdrawStars] RPC error:', error);
+        const u = await this.getUserById(userId).catch(() => null);
+        return { ok: false, balance: roundStars(u?.star_balance || 0) };
+      }
       if (!data || !data.length) {
-        const u = await this.getUserById(userId);
+        const u = await this.getUserById(userId).catch(() => null);
         return { ok: false, balance: roundStars(u?.star_balance || 0) };
       }
       return { ok: true, balance: roundStars(data[0].new_balance) };
