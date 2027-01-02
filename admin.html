@@ -163,7 +163,7 @@ input{font:inherit}
   background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#fff;
   font-size:22px;line-height:1;display:grid;place-items:center;cursor:pointer}
 
-/* modal (for credit prompt) */
+/* modal (for credit / balance prompts) */
 .modal{position:fixed;inset:0;z-index:150;background:rgba(0,0,0,.72);backdrop-filter:blur(4px);
   display:grid;place-items:center;padding:20px}
 .modal[hidden]{display:none}
@@ -289,10 +289,23 @@ input{font:inherit}
   <div class="modal-card">
     <h3>Credit user</h3>
     <p id="credit-modal-user">—</p>
-    <input type="number" id="credit-amount" placeholder="Amount in dollars (e.g. 5.00)" step="0.01" min="0" />
+    <input type="number" id="credit-amount" placeholder="Amount in Stars (e.g. 50)" step="1" min="0" />
     <div class="row">
       <button class="ghost" id="credit-cancel">Cancel</button>
       <button class="btn credit" id="credit-confirm">Credit</button>
+    </div>
+  </div>
+</div>
+
+<!-- ✦ Manual balance update modal (male users) -->
+<div class="modal" id="balance-modal" hidden>
+  <div class="modal-card">
+    <h3>Update male balance</h3>
+    <p id="balance-modal-user">—</p>
+    <input type="number" id="balance-amount" placeholder="New balance in Stars (e.g. 100)" step="0.01" min="0" />
+    <div class="row">
+      <button class="ghost" id="balance-cancel">Cancel</button>
+      <button class="btn approve" id="balance-confirm">Save balance</button>
     </div>
   </div>
 </div>
@@ -310,6 +323,11 @@ input{font:inherit}
   const fmtCents = (c) => {
     const n = Number(c) || 0;
     return `$${(n / 100).toFixed(2)}`;
+  };
+  const fmtStars = (n) => {
+    const v = Math.round((Number(n) || 0) * 100) / 100;
+    if (Number.isInteger(v)) return `${v} ⭐`;
+    return `${v.toFixed(2).replace(/0$/, '')} ⭐`;
   };
   const fmtDate = (iso) => {
     if (!iso) return '—';
@@ -527,7 +545,7 @@ input{font:inherit}
       { label: 'Pending deposits', value: pendingDeposits, cls: 'highlight' },
       { label: 'Pending withdrawals', value: pendingWithdrawals, cls: 'danger' },
       { label: 'Suspended', value: reg.suspended ?? 0 },
-      { label: 'Total balance', value: fmtCents(wallet.totalBalanceCents ?? 0) },
+      { label: 'Total Stars', value: fmtStars(wallet.totalStarBalance ?? 0) },
     ];
 
     $('#stats-row').innerHTML = cards.map(c => `
@@ -586,7 +604,6 @@ input{font:inherit}
       `;
     }).join('');
 
-    /* wire proof thumbnails */
     $$('.proof[data-proof]', host).forEach(el => {
       el.addEventListener('click', () => {
         $('#lightbox-img').src = el.dataset.proof;
@@ -594,7 +611,6 @@ input{font:inherit}
       });
     });
 
-    /* wire actions */
     $$('button[data-action="approve-deposit"]', host).forEach(b => {
       b.addEventListener('click', () => decideDeposit(b.dataset.id, 'approve'));
     });
@@ -629,11 +645,12 @@ input{font:inherit}
     host.innerHTML = rows.map(w => {
       const u = state.userMap.get(w.user_id);
       const username = u?.username ? `@${esc(u.username)}` : 'unknown user';
+      const amt = w.amount_stars != null ? fmtStars(w.amount_stars) : fmtCents(w.amount_cents);
       return `
         <div class="withdraw-card">
           <div class="details">
             <div class="row1">
-              <span class="amount">${fmtCents(w.amount_cents)}</span>
+              <span class="amount">${amt}</span>
               <span class="status-badge ${esc(w.status)}">${esc(w.status)}</span>
             </div>
             <div class="user">${username}<span class="uid">${short(w.user_id)}</span></div>
@@ -690,8 +707,11 @@ input{font:inherit}
 
     host.innerHTML = rows.map(u => {
       const isFemale = u.gender === 'female';
+      const isMale = u.gender === 'male';
       const color = u.avatar_color || (isFemale ? '#ec4899' : '#7c5cff');
       const bg = color + '33';
+      const balance = u.star_balance != null ? fmtStars(u.star_balance) : fmtCents(u.balance_cents || 0);
+
       return `
         <div class="user-card">
           <div class="avatar" style="background:${esc(bg)};color:${esc(color)}">${esc(u.avatar_emoji || '😀')}</div>
@@ -702,8 +722,14 @@ input{font:inherit}
               ${u.is_suspended ? ' · <span style="color:var(--bad)">suspended</span>' : ''}
             </div>
           </div>
-          <div class="balance">${fmtCents(u.balance_cents || 0)}</div>
+          <div class="balance">${balance}</div>
           <div class="actions">
+            ${isMale ? `
+              <button class="btn approve" data-action="set-balance"
+                data-id="${esc(u.id)}"
+                data-name="${esc(u.display_name || u.username)}"
+                data-balance="${esc(u.star_balance ?? 0)}">Update Balance</button>
+            ` : ''}
             <button class="btn credit" data-action="credit" data-id="${esc(u.id)}" data-name="${esc(u.display_name || u.username)}">+ Credit</button>
             <button class="btn ${u.is_suspended ? 'approve' : 'reject'}" data-action="suspend" data-id="${esc(u.id)}" data-suspended="${u.is_suspended ? '1' : '0'}">
               ${u.is_suspended ? 'Unsuspend' : 'Suspend'}
@@ -713,6 +739,9 @@ input{font:inherit}
       `;
     }).join('');
 
+    $$('button[data-action="set-balance"]', host).forEach(b => {
+      b.addEventListener('click', () => openBalanceModal(b.dataset.id, b.dataset.name, Number(b.dataset.balance)));
+    });
     $$('button[data-action="credit"]', host).forEach(b => {
       b.addEventListener('click', () => openCreditModal(b.dataset.id, b.dataset.name));
     });
@@ -734,6 +763,40 @@ input{font:inherit}
     }
   }
 
+  /* ---- manual balance update for male users ---- */
+  let balanceUserId = null;
+  function openBalanceModal(id, name, currentBalance) {
+    balanceUserId = id;
+    $('#balance-modal-user').textContent = `Set new Stars balance for ${name || short(id)}`;
+    $('#balance-amount').value = currentBalance;
+    $('#balance-modal').hidden = false;
+    setTimeout(() => $('#balance-amount').focus(), 30);
+  }
+  $('#balance-cancel').addEventListener('click', () => { $('#balance-modal').hidden = true; balanceUserId = null; });
+  $('#balance-confirm').addEventListener('click', async () => {
+    const newStars = Number($('#balance-amount').value);
+    if (!Number.isFinite(newStars) || newStars < 0) {
+      toast('Enter a valid Stars balance.', 'bad');
+      return;
+    }
+    try {
+      await api(`/admin/users/${balanceUserId}/balance`, {
+        method: 'POST',
+        body: JSON.stringify({ starBalance: newStars }),
+      });
+      toast(`Balance updated to ${fmtStars(newStars)}.`, 'ok');
+      $('#balance-modal').hidden = true;
+      balanceUserId = null;
+      await loadAll();
+    } catch (e) {
+      toast(e.message || 'Balance update failed', 'bad');
+    }
+  });
+  $('#balance-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'balance-modal') { $('#balance-modal').hidden = true; balanceUserId = null; }
+  });
+
+  /* ---- existing credit modal (Stars) ---- */
   let creditUserId = null;
   function openCreditModal(id, name) {
     creditUserId = id;
@@ -744,18 +807,17 @@ input{font:inherit}
   }
   $('#credit-cancel').addEventListener('click', () => { $('#credit-modal').hidden = true; creditUserId = null; });
   $('#credit-confirm').addEventListener('click', async () => {
-    const dollars = Number($('#credit-amount').value);
-    const cents = Math.round(dollars * 100);
-    if (!Number.isInteger(cents) || cents <= 0) {
-      toast('Enter a valid amount.', 'bad');
+    const stars = Number($('#credit-amount').value);
+    if (!Number.isFinite(stars) || stars <= 0) {
+      toast('Enter a valid amount in Stars.', 'bad');
       return;
     }
     try {
       await api(`/admin/users/${creditUserId}/credit`, {
         method: 'POST',
-        body: JSON.stringify({ amountCents: cents }),
+        body: JSON.stringify({ amountStars: stars }),
       });
-      toast(`Credited ${fmtCents(cents)}.`, 'ok');
+      toast(`Credited ${fmtStars(stars)}.`, 'ok');
       $('#credit-modal').hidden = true;
       creditUserId = null;
       await loadAll();
@@ -866,6 +928,7 @@ input{font:inherit}
     if (e.key === 'Escape') {
       $('#lightbox').hidden = true;
       $('#credit-modal').hidden = true;
+      $('#balance-modal').hidden = true;
     }
   });
 
