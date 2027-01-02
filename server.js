@@ -516,6 +516,26 @@ const store = {
     return { ok: true, balance: u.star_balance };
   },
 
+  /* ✦ Manual set balance (used by admin for male users) */
+  async setStarBalance(userId, stars) {
+    const amount = roundStars(stars);
+    if (!Number.isFinite(amount) || amount < 0) return { ok: false, balance: 0 };
+    if (supabase) {
+      const { data, error } = await supabase
+        .from('users')
+        .update({ star_balance: amount })
+        .eq('id', userId)
+        .select('star_balance')
+        .single();
+      if (error) { console.error('[setStarBalance]', error); return { ok: false, balance: 0 }; }
+      return { ok: true, balance: roundStars(data?.star_balance ?? amount) };
+    }
+    const u = mem.users.get(userId);
+    if (!u) return { ok: false, balance: 0 };
+    u.star_balance = amount;
+    return { ok: true, balance: u.star_balance };
+  },
+
   async totalStarBalance() {
     if (supabase) {
       const { data, error } = await supabase.from('users').select('star_balance');
@@ -1617,6 +1637,52 @@ app.post('/admin/users/:id/credit', adminAuth, async (req, res) => {
     res.json({ ok: true, starBalance: balance });
   } catch (e) {
     console.error('[admin/credit]', e);
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+/* ✦ Manual set balance for MALE users only */
+app.post('/admin/users/:id/balance', adminAuth, async (req, res) => {
+  try {
+    const target = await store.getUserById(req.params.id);
+    if (!target) return res.status(404).json({ error: 'not_found' });
+    if (target.gender !== 'male') {
+      return res.status(400).json({ error: 'male_only', message: 'Manual balance update is for male users only.' });
+    }
+
+    const newBalance = roundStars(req.body?.starBalance);
+    if (!Number.isFinite(newBalance) || newBalance < 0 || newBalance > 1_000_000) {
+      return res.status(400).json({ error: 'invalid_amount' });
+    }
+
+    const oldBalance = roundStars(target.star_balance || 0);
+    const delta = roundStars(newBalance - oldBalance);
+
+    const { balance } = await store.setStarBalance(req.params.id, newBalance);
+
+    if (delta !== 0) {
+      await store.insertTransaction({
+        user_id: req.params.id,
+        kind: 'admin_credit',
+        amount_cents: 0,
+        amount_stars: delta,
+        ref: null,
+        meta: { by: 'admin', manual_set: true, oldBalance, newBalance },
+      });
+    }
+
+    const updated = await store.getUserById(req.params.id);
+    if (updated) syncProfileToLive(updated);
+
+    emitToUser(req.params.id, 'wallet:update', {
+      starBalance: balance,
+      deltaStars: delta,
+      reason: 'admin_credit',
+    });
+
+    res.json({ ok: true, starBalance: balance });
+  } catch (e) {
+    console.error('[admin/balance]', e);
     res.status(500).json({ error: 'server_error' });
   }
 });
