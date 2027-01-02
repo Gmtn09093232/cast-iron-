@@ -454,6 +454,26 @@
 </div>
 
 <script>
+
+/* ✦ Auto-sync wallet from DB when the app becomes visible or every 30s */
+async function refreshWalletFromServer() {
+  if (!S.token || !S.user) return;
+  try {
+    const me = await apiFetch('/wallet/me');
+    if (typeof me.starBalance === 'number' && me.starBalance !== S.wallet.starBalance) {
+      S.wallet.starBalance = me.starBalance;
+      S.wallet.telegramLinked = !!me.telegramLinked;
+      updateBalanceUI();
+    }
+  } catch {}
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') refreshWalletFromServer();
+});
+
+window.addEventListener('focus', refreshWalletFromServer);
+setInterval(refreshWalletFromServer, 30_000);
 /* ==================================================================== *
  *  CONFIG
  * ==================================================================== */
