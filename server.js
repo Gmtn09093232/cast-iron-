@@ -617,13 +617,13 @@ const store = {
     return rows.slice(-200).reverse();
   },
 
-  /* ---- Withdrawals (female only) ---- */
+  /* ---- Withdrawals (female only, Telegram username payout) ---- */
   async createWithdrawal({ userId, amountStars, method, account }) {
     const row = {
       user_id: userId,
       amount_cents: 0,
       amount_stars: roundStars(amountStars),
-      method: method || 'telebirr',
+      method: method || 'telegram',
       account: account || null,
       status: 'pending',
     };
@@ -1397,7 +1397,7 @@ app.post('/wallet/stars/invoice', authMiddleware, async (req, res) => {
   }
 });
 
-/* ---- Withdrawals (female only) ---- */
+/* ---- Withdrawals (female only, Telegram username) ---- */
 app.post('/wallet/withdraw', authMiddleware, async (req, res) => {
   try {
     if (req.user.gender !== 'female') {
@@ -1424,11 +1424,12 @@ app.post('/wallet/withdraw', authMiddleware, async (req, res) => {
       });
     }
 
-    const method = String(req.body?.method || 'telebirr').slice(0, 32);
-    const account = cleanText(req.body?.account, 120);
+    const method = String(req.body?.method || 'telegram').slice(0, 32);
+    let account = cleanText(req.body?.account, 120);
     if (!account) {
-      return res.status(400).json({ error: 'invalid_account', message: 'Payout account is required.' });
+      return res.status(400).json({ error: 'invalid_account', message: 'Telegram username is required.' });
     }
+    if (!account.startsWith('@')) account = '@' + account;
 
     const debit = await store.withdrawStars(req.user.id, amountStars);
     if (!debit.ok) {
